@@ -912,13 +912,14 @@ const contractRows = [
 
 </script><script>
 const laborImportFormat='tman-labor-costs/v1';
+const sourceLaborFormat='tman-labor-costs/v2';
 
 function laborFileHeader(){
  return {format:laborImportFormat, project_id:projectId, project_name:p().name};
 }
 
 function downloadLaborTemplate(){
- const template={...laborFileHeader(),issues:[],installments:[]};
+ const template={format:sourceLaborFormat,project_name:null,issues:[],installments:[]};
  const link=document.createElement('a');
  link.href=URL.createObjectURL(new Blob([JSON.stringify(template,null,2)],{type:'application/json'}));
  link.download='labor-costs-template.json';
@@ -927,21 +928,17 @@ function downloadLaborTemplate(){
 }
 
 function laborImportPrompt(){
- const catalog=p().contract.map(({n,jobs})=>({
-  installment_id:String(n),
-  jobs:jobs.map((name,i)=>({job_id:`${n}.${i+1}`,name}))
- }));
- const pattern={...laborFileHeader(),issues:[],installments:[{
-  installment_id:'รหัสงวดจากทะเบียน',
+ const pattern={format:sourceLaborFormat,project_name:null,issues:[],installments:[{
+  installment_id:'เลขหรือชื่องวดตามเอกสาร',
   source_pages:[1],
   basis_percent:'70.00',
   total:'15941.31',
   preparation:null,
-  jobs:[{job_id:'รหัสงานจากทะเบียน',amount:'3293.47'}]
+  jobs:[{job_name:'ชื่อกลุ่มงานตามเอกสาร พร้อมเงื่อนไขหรือเปอร์เซ็นต์ถ้ามี',amount:'3293.47'}]
  }]};
  return `อ่านไฟล์ Excel (.xlsx) หรือ PDF ตารางควบคุมค่าแรงที่แนบ แล้วสร้างไฟล์ UTF-8 ชื่อ labor-costs.json ตามรูปแบบด้านล่าง หากสร้างไฟล์ดาวน์โหลดไม่ได้ ให้ตอบ JSON ดิบเพื่อให้บันทึกเป็นไฟล์ได้ ผลลัพธ์มีเฉพาะ JSON ห้ามใส่ Markdown หรือข้อความนอก JSON
 
-ใช้ชื่อฟิลด์และชนิดข้อมูลตามตัวอย่างทุกครั้ง คงค่า format, project_id และ project_name ตามตัวอย่าง รหัสงวดและรหัสงานต้องเป็นข้อความและตรงกับทะเบียน รายการต่าง ๆ ใช้ [] เมื่อไม่มีข้อมูล ห้ามสร้างรหัสใหม่ ยกเว้นค่าเตรียมการให้ใช้ฟิลด์ preparation โดยเฉพาะ ไม่ต้องเพิ่มงานเตรียมการใน jobs
+ใช้ชื่อฟิลด์และชนิดข้อมูลตามตัวอย่างทุกครั้ง คงค่า format ตามตัวอย่าง กรอก project_name จากชื่อโครงการในเอกสาร หรือใส่ null ถ้าไม่มีชื่อที่ยืนยันได้ อ่าน installment_id และ job_name จากต้นฉบับเท่านั้น เก็บเลขหรือชื่องวดตามที่ระบุโดยตัดคำนำหน้า “งวดที่” เมื่อเป็นเลขงวด และคงทศนิยมไว้ตามเดิม ชื่องานต้องเก็บขอบเขต เงื่อนไข และเปอร์เซ็นต์ตามต้นฉบับ ไม่สร้างรหัสงานหรือกำหนดจำนวนงานต่อหนึ่งงวด รายการต่าง ๆ ใช้ [] เมื่อไม่มีข้อมูล
 
 อ่านค่าแรงรวมของงวดและค่าแรงรวมของแต่ละกลุ่มงานจากคอลัมน์ยอดรวมค่าแรง (เช่น ค่าแรงรวม 70%) ใช้ยอดรวมตามเปอร์เซ็นต์ของคอลัมน์นั้นทั้งงวดและงานย่อย ห้ามใช้ราคาต่อหน่วย ปริมาณ ค่า BOQ ค่าวัสดุ หรือเปอร์เซ็นต์ความก้าวหน้าเป็นยอดค่าแรง ห้ามแปลงยอดเป็น 100% เอง โปรแกรมจะทำการแปลงตาม basis_percent ถ้าต้นฉบับเป็นยอดรวมค่าแรง 100% ให้ใส่ "100.00" ยอดเงินและเปอร์เซ็นต์ต้องใช้เลขอารบิกแบบข้อความ มีทศนิยม 2 ตำแหน่งและไม่มีเครื่องหมายคั่นหลักพันหรือสัญลักษณ์สกุลเงิน
 
@@ -953,13 +950,10 @@ function laborImportPrompt(){
 
 ฟิลด์อ้างอิงของแต่ละงวดให้ใส่เพียงแบบเดียว หากมาจาก Excel ให้เปลี่ยน "source_pages": [1] เป็น "source_sheet": "ชื่อชีต!ช่วงเซลล์" เช่น "ค่าแรงรวม!B6:L30" ถ้ามีหลายชีตให้คั่นด้วยเครื่องหมาย | ภายในข้อความ หากมาจาก PDF ให้คง source_pages เป็นรายการเลขหน้าจริงในไฟล์ เริ่มที่ 1
 
-รวมหมวดงานเตรียมการของงวดไว้ใน preparation หากไม่มีหรืออ่านไม่ชัดให้ใส่ null จับคู่งานย่อยด้วยชื่อ ขอบเขต เป้าเปอร์เซ็นต์ และงวดเดียวกัน ใส่ 0.00 เฉพาะเมื่อเอกสารยืนยันว่าค่าแรงเป็นศูนย์ งานที่จับคู่ไม่ได้หรืออ่านไม่ชัดให้เว้นจาก jobs แล้วระบุพิกัดและสาเหตุใน issues ห้ามเดาหรือหารเฉลี่ย ห้ามรวมงานเตรียมการซ้ำ ถ้าอ่านยอดรวมงวดหรือฐานเปอร์เซ็นต์ไม่ได้ ให้เว้นทั้งงวดแล้วระบุใน issues ผลรวม jobs และ preparation ต้องไม่เกิน total แต่ต่ำกว่าได้ ตรวจว่ามีรายการงวดละหนึ่งรายการ และรหัสงานไม่ซ้ำภายในงวด
+รวมหมวดงานเตรียมการของงวดไว้ใน preparation หากไม่มีหรืออ่านไม่ชัดให้ใส่ null อ่านรายการงานตามกลุ่มงานย่อยที่ต้นฉบับกำหนด และรวมยอดของหัวข้องานเดียวกันเมื่อยืนยันว่าต่อเนื่องกัน ใส่ 0.00 เฉพาะเมื่อเอกสารยืนยันว่าค่าแรงเป็นศูนย์ งานที่ไม่ทราบชื่อหรือยอดให้อธิบายใน issues ห้ามเดาหรือหารเฉลี่ย ห้ามรวมงานเตรียมการซ้ำ ถ้าอ่านยอดรวมงวดหรือฐานเปอร์เซ็นต์ไม่ได้ ให้เว้นทั้งงวดแล้วระบุใน issues ผลรวม jobs และ preparation ต้องไม่เกิน total แต่ต่ำกว่าได้ ตรวจว่ามีรายการงวดละหนึ่งรายการ และชื่องานไม่ซ้ำภายในงวด
 
 ตัวอย่างโครงสร้างเท่านั้น ให้แทนค่าตัวอย่างด้วยข้อมูลจากไฟล์จริง
-${JSON.stringify(pattern,null,2)}
-
-ทะเบียนงวดและรายการงานของโครงการ
-${JSON.stringify(catalog,null,2)}`;
+${JSON.stringify(pattern,null,2)}`;
 }
 
 async function copyLaborPrompt(){
@@ -994,7 +988,8 @@ function laborTaskName(label){
   .replace(/ตามแบบสถาปัตย์/g,'')
   .replace(/^งานเบ็ดเตล็ด/,'เบ็ดเตล็ด')
   .replace(/(?<!\d)\.|\.(?!\d)/g,'')
-  .replace(/[\s,()+–-]/g,'').normalize('NFKC');
+  .replace(/(?<!\d)[–-]|[–-](?!\d)/g,'')
+  .replace(/[\s,()]/g,'').normalize('NFKC');
 }
 
 function excelLaborImport(bytes){
@@ -1075,11 +1070,16 @@ function parseLaborImport(file){
   if(typeof s!=='string'||!/^\d{1,10}\.\d{2}$/.test(s))fail('รูปแบบตัวเลขไม่ถูกต้อง · '+label);
   return BigInt(s.replace('.',''));
  };
- if(!shape(file,['format','project_id','project_name','issues','installments'])||file.format!==laborImportFormat){
+ const sourceFormat=file?.format===sourceLaborFormat;
+ const fields=['format','project_name','issues','installments'];
+ if(!sourceFormat)fields.push('project_id');
+ if(!shape(file,fields)||(!sourceFormat&&file.format!==laborImportFormat)){
   fail('รูปแบบไฟล์ค่าแรงไม่ตรงกับแม่แบบ labor-costs.json');
  }
  const header=laborFileHeader();
- if(file.project_id!==header.project_id||file.project_name!==header.project_name)fail('ไฟล์นี้จัดทำสำหรับโครงการอื่น');
+ if(sourceFormat){
+  if(file.project_name!==null&&(typeof file.project_name!=='string'||!file.project_name.trim()))fail('ชื่อโครงการในเอกสารไม่ถูกต้อง');
+ }else if(file.project_id!==header.project_id||file.project_name!==header.project_name)fail('ไฟล์นี้จัดทำสำหรับโครงการอื่น');
  if(!Array.isArray(file.issues)||!file.issues.every(issue=>typeof issue==='string'&&issue.trim())||!Array.isArray(file.installments)){
   fail('ตรวจรายการหมายเหตุและงวดในไฟล์');
  }
@@ -1088,12 +1088,14 @@ function parseLaborImport(file){
  const settings={...cfg()};
  const seen=new Set();
  const conflicts=[];
+ const issues=[...file.issues];
  const changes=file.installments.flatMap(group=>{
   const excel=typeof group?.source_sheet==='string'&&group.source_sheet.trim();
   if(!shape(group,['installment_id',excel?'source_sheet':'source_pages','basis_percent','total','preparation','jobs']))fail('โครงสร้างข้อมูลงวดไม่ถูกต้อง');
   const id=group.installment_id;
+  if(typeof id!=='string'||!id.trim())fail('เลขหรือชื่องวดต้องเป็นข้อความ');
   const target=contract.find(item=>String(item.n)===id);
-  if(!target)fail('ไม่พบรหัสงวดในทะเบียน · '+id);
+  if(!target&&!sourceFormat)fail('ไม่พบรหัสงวดในทะเบียน · '+id);
   if(seen.has(id))fail('รหัสงวดซ้ำ · '+id);
   seen.add(id);
   if((!excel&&(!Array.isArray(group.source_pages)||!group.source_pages.length||
@@ -1107,24 +1109,47 @@ function parseLaborImport(file){
   const amount100=cents=>(cents*10000n+basis/2n)/basis;
   if(amount100(total)>999999999999n)fail('ยอดค่าแรงหลังแปลงสูงเกินขอบเขตของแม่แบบ · '+id);
   const incoming=new Map();
+  const rowKey=sourceFormat?'job_name':'job_id';
+  const registryNames=sourceFormat&&target?target.jobs.map(laborTaskName):[];
+  const seenRows=new Set();
+  const preparation=group.preparation===null?null:hundredths(group.preparation,id+' เตรียมการ');
+  let raw=preparation??0n;
+  const unmatched=[];
   for(const row of group.jobs){
-   if(!shape(row,['job_id','amount'])||typeof row.job_id!=='string')fail('โครงสร้างรายการงานไม่ถูกต้อง · '+id);
-   if(!target.jobs.some((_,i)=>row.job_id===id+'.'+(i+1)))fail('ไม่พบงานในงวด · '+row.job_id);
-   if(incoming.has(row.job_id))fail('งานซ้ำ · '+row.job_id);
-   incoming.set(row.job_id,hundredths(row.amount,row.job_id));
+   if(!shape(row,[rowKey,'amount'])||typeof row[rowKey]!=='string'||!row[rowKey].trim())fail('โครงสร้างรายการงานไม่ถูกต้อง · '+id);
+   const name=row[rowKey],key=sourceFormat?laborTaskName(name):name;
+   if(!key||seenRows.has(key))fail('งานซ้ำหรือชื่อไม่ชัดเจน · '+id+' · '+name);
+   seenRows.add(key);
+   const amount=hundredths(row.amount,name);
+   raw+=amount;
+   if(sourceFormat){
+    const matches=registryNames.map((label,i)=>label===key?i:-1).filter(i=>i>=0);
+    if(matches.length===1)incoming.set(id+'.'+(matches[0]+1),amount);
+    else unmatched.push(name+' ('+money(Number(amount)/100)+' บาทที่ฐาน '+group.basis_percent+'%)');
+   }else{
+    if(!target.jobs.some((_,i)=>name===id+'.'+(i+1)))fail('ไม่พบงานในงวด · '+name);
+    incoming.set(name,amount);
+   }
+  }
+  if(raw>total)fail('ยอดงานย่อยในเอกสารรวมกันเกินยอดงวด · '+id);
+  if(!target){issues.push('ยังไม่มี '+installmentLabel(id)+' ในทะเบียนโครงการที่เปิดอยู่');return []}
+  if(sourceFormat&&unmatched.length){
+   issues.push(installmentLabel(id)+' · จับคู่ในทะเบียนไม่ได้ · '+unmatched.join(' · '));
+   if(!incoming.size){
+    issues.push(installmentLabel(id)+' · เว้นจากการบันทึก เพราะยังไม่พบงานที่ตรงกัน');
+    return [];
+   }
   }
 
-  if(group.preparation!==null){
+  if(preparation!==null){
    const matches=target.jobs.map((name,i)=>/^(?:หมวด)?(?:งาน)?เตรียมการ$/.test(name.replace(/\s+/g,''))?i:-1).filter(i=>i>=0);
    if(matches.length>1)fail('พบงานเตรียมการซ้ำในทะเบียน · '+id);
    const index=matches[0]??target.jobs.length;
    const key=id+'.'+(index+1);
    if(incoming.has(key))fail('ยอดเตรียมการซ้ำกับรายการงาน · '+id);
-   incoming.set(key,hundredths(group.preparation,id+' เตรียมการ'));
+   incoming.set(key,preparation);
   }
 
-  const raw=[...incoming.values()].reduce((sum,amount)=>sum+amount,0n);
-  if(raw>total)fail('ยอดงานย่อยในเอกสารรวมกันเกินยอดงวด · '+id);
   const budget=Number(amount100(total))/100;
   const previous=settings['budget'+id];
   const labels=[...target.jobs];
@@ -1154,7 +1179,7 @@ function parseLaborImport(file){
   const source=excel?'ชีต '+group.source_sheet:'เอกสารหน้า '+group.source_pages.join(', ');
   return [{id,previous,budget,remaining,jobs,source,total:group.total,basis:group.basis_percent}];
  });
- return {contract,settings,changes,conflicts,issues:file.issues};
+ return {contract,settings,changes,conflicts,issues,sourceProject:sourceFormat?file.project_name:null};
 }
 
 async function previewLaborImport(input){
@@ -1172,6 +1197,7 @@ async function previewLaborImport(input){
   const preview=parseLaborImport(data);
   const amount=n=>n==null||n===''?'—':money(n)+' บาท';
   panel.innerHTML=`<h3>ตรวจยอดค่าแรงก่อนบันทึก</h3>
+  <p>โครงการที่จะบันทึก · ${value(p().name)}${preview.sourceProject?' · โครงการในเอกสาร '+value(preview.sourceProject):''}</p>
   <div class="pactions">${preview.changes.length?`<button type="button" class="active" id="saveLaborImport">บันทึกค่าแรง ${preview.changes.length} งวด</button>`:'<strong>ไฟล์นี้ไม่มีงวดพร้อมนำเข้า</strong>'}<button type="button" id="cancelLaborImport">ปิด</button></div>
   ${preview.conflicts.length?`<div class="labor-issues"><strong>${preview.conflicts.length} งวดต้องแก้ยอดจัดสรรก่อนนำเข้า</strong><ul>${preview.conflicts.map(group=>`<li>${value(installmentLabel(group.id))} · ยอดจัดสรรรวมงานเดิม ${amount(group.allocated)} เกินงบใหม่ ${amount(group.budget)}</li>`).join('')}</ul></div>`:''}
   ${preview.issues.length?`<div class="labor-issues"><strong>รายการที่ต้องตรวจจากเอกสาร</strong><ul>${preview.issues.map(note=>`<li>${value(note)}</li>`).join('')}</ul></div>`:''}
