@@ -350,7 +350,7 @@ button,select,input{font:inherit;color:inherit}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -975,6 +975,92 @@ async function copyLaborPrompt(){
  }
 }
 
+
+function laborTaskName(label){
+ return String(label??'').normalize('NFC')
+  .replace(/^\s*[-–]?\s*ได้ทำงาน\s*/,'')
+  .replace(/แล้วเสร็จ(?=\s*\d+(?:\.\d+)?\s*%)/g,'')
+  .replace(/เสาเข็มกด/g,'เสาเข็ม')
+  .replace(/ติดตั้งเสาเอ็นทับหลัง/g,'เสาเอ็นทับหลัง')
+  .replace(/\+\s*งานก่ออิฐ/g,'+ก่ออิฐ')
+  .replace(/ตกแต่งผิวบันได\s*,?\s*ราวบันได/g,'ตกแต่งผิวบันไดและราวบันได')
+  .replace(/\(?ตามแบบงานสถาปัตย์\)?/g,'')
+  .replace(/ตามแบบสถาปัตย์/g,'')
+  .replace(/^งานเบ็ดเตล็ด/,'เบ็ดเตล็ด')
+  .replace(/(?<!\d)\.|\.(?!\d)/g,'')
+  .replace(/[\s,()+–-]/g,'').normalize('NFKC');
+}
+
+function excelLaborImport(bytes){
+ if(!window.XLSX)throw Error('โหลดตัวอ่าน Excel ไม่สำเร็จ กรุณาเปิดอินเทอร์เน็ตแล้วโหลดหน้าใหม่');
+ const registry=p().contract;
+ const file=XLSX.read(bytes,{sheets:registry.map(group=>String(group.n))});
+ const data={...laborFileHeader(),issues:[],installments:[]};
+ for(const group of registry){
+  const id=String(group.n),sheet=file.Sheets[id];
+  if(!sheet)continue;
+  const cell=(r,c)=>sheet[XLSX.utils.encode_cell({r,c})]?.v;
+  const header=Array.from({length:20},(_,r)=>r).find(r=>cell(r,2)==='ลำดับ'&&cell(r,3)==='รายละเอียดงาน');
+  if(header===undefined){data.issues.push(`ชีต ${id} · ไม่พบหัวตารางค่าแรง`);continue}
+  const columns=Array.from({length:30},(_,c)=>c);
+  const col=columns.find(c=>cell(header,c)==='ค่าแรงรวม'&&typeof cell(header+1,c)==='number');
+  const basis=col===undefined?null:cell(header+1,col);
+  if(!(basis>0&&basis<=1)){data.issues.push(`ชีต ${id} · ไม่พบฐานเปอร์เซ็นต์ในคอลัมน์ค่าแรงรวม`);continue}
+  const max=XLSX.utils.decode_range(sheet['!ref']).e.r;
+  const sections=[];
+  let total,section={label:'',amount:0,count:0};
+  sections.push(section);
+  for(let r=header+2;r<=max;r++){
+   const code=cell(r,2),label=String(cell(r,3)??'').trim(),amount=cell(r,col);
+   if(label==='สรุปค่าแรงประจำงวด'){total=amount;break}
+   if(label==='หมวดงานเตรียมการ'||(typeof code==='string'&&code.trim())){
+    section={label:code==='การเก็บงาน'?'การเก็บงาน (สรุปรวม)':label,preparation:label==='หมวดงานเตรียมการ',amount:0,count:0};
+    sections.push(section);
+   }
+   if(typeof amount==='number'){section.amount+=amount;section.count++}
+  }
+  if(!Number.isFinite(total)||total<0||Math.abs(sections.reduce((s,row)=>s+row.amount,0)-total)>0.0001){
+   data.issues.push(`ชีต ${id} · ยอดรวมรายละเอียดไม่ตรงกับบรรทัดสรุป หรือสูตรยังไม่มีค่าที่บันทึกไว้`);
+   continue;
+  }
+  const matched=new Map(),candidates=group.jobs.map(laborTaskName);
+  let prep=null;
+  for(const row of sections){
+   if(!row.count||row.amount===0)continue;
+   if(row.preparation){prep=(prep??0)+row.amount;continue}
+   const key=laborTaskName(row.label),matches=candidates.map((name,i)=>name===key&&key?i:-1).filter(i=>i>=0);
+   if(matches.length!==1){
+    data.issues.push(`ชีต ${id} · จับคู่รายการ ${row.label||'ไม่ระบุชื่อ'} ไม่ได้ (${money(row.amount/basis)} บาทที่ 100%)`);
+    continue;
+   }
+   const index=matches[0];
+   matched.set(index,(matched.get(index)||0)+row.amount);
+  }
+  const hasMatchingHeading=Array.from({length:header},(_,r)=>r).some(r=>
+   [3,4,5,6,7].some(c=>{const key=laborTaskName(cell(r,c));return key&&candidates.includes(key)}));
+  if(total>0&&!matched.size&&!hasMatchingHeading&&sections.some(row=>!row.preparation&&row.amount!==0)){
+   data.issues.push(`ชีต ${id} · ไม่พบรายการที่ตรงกับทะเบียนงวด`);
+   continue;
+  }
+  // Use raw values and round the running allocation in registry order.
+  let running=0;
+  const cents=amount=>Math.round(amount/basis*100);
+  const allocate=amount=>{
+   const prior=cents(running);
+   running+=amount;
+   return ((cents(running)-prior)/100).toFixed(2);
+  };
+  const jobs=[...matched].sort(([a],[b])=>a-b).map(([i,amount])=>({job_id:id+'.'+(i+1),amount:allocate(amount)}));
+  const preparation=prep===null?null:allocate(prep);
+  data.installments.push({
+   installment_id:id,source_sheet:id,basis_percent:'100.00',
+   total:(cents(total)/100).toFixed(2),preparation,jobs
+  });
+ }
+ if(!data.installments.length&&!data.issues.length)throw Error('ไม่พบชีตเลขงวดที่ตรงกับทะเบียนในโครงการนี้');
+ return data;
+}
+
 function parseLaborImport(file){
  const fail=message=>{throw Error(message)};
  const shape=(obj,keys)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&
@@ -997,15 +1083,16 @@ function parseLaborImport(file){
  const seen=new Set();
  const conflicts=[];
  const changes=file.installments.flatMap(group=>{
-  if(!shape(group,['installment_id','source_pages','basis_percent','total','preparation','jobs']))fail('โครงสร้างข้อมูลงวดไม่ถูกต้อง');
+  const excel=typeof group?.source_sheet==='string'&&group.source_sheet.trim();
+  if(!shape(group,['installment_id',excel?'source_sheet':'source_pages','basis_percent','total','preparation','jobs']))fail('โครงสร้างข้อมูลงวดไม่ถูกต้อง');
   const id=group.installment_id;
   const target=contract.find(item=>String(item.n)===id);
   if(!target)fail('ไม่พบรหัสงวดในทะเบียน · '+id);
   if(seen.has(id))fail('รหัสงวดซ้ำ · '+id);
   seen.add(id);
-  if(!Array.isArray(group.source_pages)||!group.source_pages.length||
+  if((!excel&&(!Array.isArray(group.source_pages)||!group.source_pages.length||
    !group.source_pages.every(page=>Number.isSafeInteger(page)&&page>0)||
-   new Set(group.source_pages).size!==group.source_pages.length||
+   new Set(group.source_pages).size!==group.source_pages.length))||
    !Array.isArray(group.jobs))fail('ตรวจเลขหน้าและรายการงาน · '+id);
 
   const basis=hundredths(group.basis_percent,id+' %');
@@ -1058,7 +1145,8 @@ function parseLaborImport(file){
   target.jobs=labels;
   for(const job of jobs)settings[job.id+'labor']=job.after.toFixed(2);
   settings['budget'+id]=budget.toFixed(2);
-  return [{id,previous,budget,remaining,jobs,pages:group.source_pages,total:group.total,basis:group.basis_percent}];
+  const source=excel?'ชีต '+group.source_sheet:'เอกสารหน้า '+group.source_pages.join(', ');
+  return [{id,previous,budget,remaining,jobs,source,total:group.total,basis:group.basis_percent}];
  });
  return {contract,settings,changes,conflicts,issues:file.issues};
 }
@@ -1072,8 +1160,9 @@ async function previewLaborImport(input){
  pending.textContent='กำลังอ่านไฟล์ค่าแรง…';
  panel.replaceChildren(pending);
  try{
-  const data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+  const contents=/\.xlsx$/i.test(file.name)?await file.arrayBuffer():await file.text();
   if(!pending.isConnected||activeProject!==projectId)return;
+  const data=typeof contents==='string'?JSON.parse(contents.replace(/^\uFEFF/,'')):excelLaborImport(contents);
   const preview=parseLaborImport(data);
   const amount=n=>n==null||n===''?'—':money(n)+' บาท';
   panel.innerHTML=`<h3>ตรวจยอดค่าแรงก่อนบันทึก</h3>
@@ -1082,7 +1171,7 @@ async function previewLaborImport(input){
   ${preview.issues.length?`<div class="labor-issues"><strong>รายการที่ต้องตรวจจากเอกสาร</strong><ul>${preview.issues.map(note=>`<li>${value(note)}</li>`).join('')}</ul></div>`:''}
   ${preview.changes.map(group=>`<details open>
    <summary>${value(installmentLabel(group.id))} · งบ ${amount(group.previous)} → ${amount(group.budget)}</summary>
-   <p>เอกสารหน้า ${group.pages.join(', ')} · ${amount(group.total)} ที่ ${group.basis}% · คงเหลือจัดสรร ${amount(group.remaining)}</p>
+   <p>${value(group.source)} · ${amount(group.total)} ที่ ${group.basis}% · คงเหลือจัดสรร ${amount(group.remaining)}</p>
    ${group.jobs.length?`<table><thead><tr><th>งาน</th><th>ยอดเดิม</th><th>ยอดใหม่ 100%</th></tr></thead><tbody>${group.jobs.map(row=>`<tr><td>${value(row.id)} ${value(row.label)}</td><td>${amount(row.before)}</td><td>${amount(row.after)}</td></tr>`).join('')}</tbody></table>`:''}
   </details>`).join('')}`;
   $('cancelLaborImport').onclick=()=>panel.replaceChildren();
@@ -1178,10 +1267,10 @@ function forecast(d){
 }
 function setup(){return `<section class="pbox">
  <h2>นำเข้าค่าแรงต้นทุน</h2>
- <p>คัดลอกคำสั่งไปใช้ใน ChatGPT พร้อมแนบ PDF ค่าแรง แล้วนำไฟล์ labor-costs.json กลับมาตรวจและบันทึกที่นี่</p>
+ <p>เลือก Excel ตารางควบคุมค่าแรงเพื่ออ่านยอดโดยตรง หรือเลือกไฟล์ JSON ที่ได้จากการอ่าน PDF ด้วย ChatGPT</p>
  <div class="pactions"><button type="button" id="copyLaborPrompt">คัดลอกคำสั่งสำหรับ ChatGPT</button>
  <button type="button" id="downloadLaborTemplate">ดาวน์โหลดแม่แบบ JSON</button>
- <label class="btn">นำเข้าไฟล์ค่าแรงต้นทุน <input id="laborCostFile" type="file" accept=".json,application/json"></label></div>
+ <label class="btn">นำเข้า Excel หรือ JSON <input id="laborCostFile" type="file" accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label></div>
  <p id="laborImportStatus" role="status"></p>
  <textarea id="laborPromptFallback" aria-label="คำสั่งสำหรับ ChatGPT" readonly hidden></textarea>
  <div id="laborImportReview" aria-live="polite"></div>
