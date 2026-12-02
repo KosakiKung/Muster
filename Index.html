@@ -257,6 +257,13 @@ button,select,input{font:inherit;color:inherit}
 #crewFillStatus:not(:empty){margin-top:8px;font-size:13px}
 @media (pointer:coarse){.crew-fill-handle{width:16px;height:16px}}
 @media print{.crew-fill-handle{display:none}}
+#laborPromptFallback[hidden]{display:none}
+#laborImportStatus:empty{display:none}
+#laborImportReview details{margin:.5rem 0;padding:.65rem;border:1px solid var(--ln);border-radius:6px;overflow:auto}
+#laborImportReview table{width:100%;border-collapse:collapse}
+#laborImportReview th,#laborImportReview td{text-align:left;border-bottom:1px solid var(--ln);padding:.4rem}
+#laborImportReview th:nth-child(n+2),#laborImportReview td:nth-child(n+2){text-align:right;min-width:6em}
+#laborImportReview .labor-issues{margin:.5rem 0;padding:.65rem;border-inline-start:3px solid #ae7622}
 
 </style></head>
 <body>
@@ -904,6 +911,201 @@ const contractRows = [
 ];
 
 </script><script>
+const laborImportFormat='tman-labor-costs/v1';
+
+function laborFileHeader(){
+ return {format:laborImportFormat, project_id:projectId, project_name:p().name};
+}
+
+function downloadLaborTemplate(){
+ const template={...laborFileHeader(),issues:[],installments:[]};
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(template,null,2)],{type:'application/json'}));
+ link.download='labor-costs-template.json';
+ link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+
+function laborImportPrompt(){
+ const catalog=p().contract.map(({n,jobs})=>({
+  installment_id:String(n),
+  jobs:jobs.map((name,i)=>({job_id:`${n}.${i+1}`,name}))
+ }));
+ const pattern={...laborFileHeader(),issues:[],installments:[{
+  installment_id:'รหัสงวดจากทะเบียน',
+  source_pages:[1],
+  basis_percent:'70.00',
+  total:'15941.31',
+  preparation:null,
+  jobs:[{job_id:'รหัสงานจากทะเบียน',amount:'3293.47'}]
+ }]};
+ return `อ่านเอกสารค่าแรงควบคุมที่แนบ แล้วสร้างไฟล์ UTF-8 ชื่อ labor-costs.json ตามรูปแบบด้านล่าง หากสร้างไฟล์ดาวน์โหลดไม่ได้ ให้ตอบ JSON ดิบเพื่อให้บันทึกเป็นไฟล์ได้ ผลลัพธ์มีเฉพาะ JSON ห้ามใส่ Markdown หรือข้อความนอก JSON
+
+ใช้ชื่อฟิลด์และชนิดข้อมูลตามตัวอย่างทุกครั้ง คงค่า format, project_id และ project_name ตามตัวอย่าง รหัสงวดและรหัสงานต้องเป็นข้อความและตรงกับทะเบียน รายการต่าง ๆ ใช้ [] เมื่อไม่มีข้อมูล ห้ามสร้างรหัสใหม่ ยกเว้นค่าเตรียมการให้ใช้ฟิลด์ preparation โดยเฉพาะ ไม่ต้องเพิ่มงานเตรียมการใน jobs
+
+อ่านค่าแรงรวมของงวดและค่าแรงรวมของแต่ละกลุ่มงานจากคอลัมน์ยอดรวมค่าแรง (เช่น ค่าแรงรวม 70%) ใช้ยอดรวมตามเปอร์เซ็นต์ของคอลัมน์นั้นทั้งงวดและงานย่อย ห้ามใช้ราคาต่อหน่วย ปริมาณ ค่า BOQ ค่าวัสดุ หรือเปอร์เซ็นต์ความก้าวหน้าเป็นยอดค่าแรง ห้ามแปลงยอดเป็น 100% เอง โปรแกรมจะทำการแปลงตาม basis_percent ถ้าต้นฉบับเป็นยอดรวมค่าแรง 100% ให้ใส่ "100.00" ยอดเงินและเปอร์เซ็นต์ต้องใช้เลขอารบิกแบบข้อความ มีทศนิยม 2 ตำแหน่งและไม่มีเครื่องหมายคั่นหลักพันหรือสัญลักษณ์สกุลเงิน
+
+ถ้างวดมีหลายหน้า ให้อ่านทุกหน้าที่ใช้เป็นหลักฐาน โดยใช้ยอดสรุปงวดครั้งเดียวเมื่อยอดนั้นรวมทุกหน้าแล้ว รวมเฉพาะบรรทัดรายละเอียดที่ไม่ซ้ำ ใช้ค่ารวมหมวดย่อยหรือรวมรายละเอียดของหมวดอย่างใดอย่างหนึ่ง บันทึกเลขหน้าตามลำดับหน้าจริงใน PDF เริ่มที่ 1 ใน source_pages ระบุตามเอกสารแต่ละโครงการ ถ้าหัวตาราง ชื่องวด หรือเลขหน้าที่พิมพ์กำกับขัดกัน ให้ตรวจเทียบกับรายการงาน หากระบุงวดได้อย่างชัดเจนให้กรอกและบอกเหตุผลใน issues หากระบุไม่ได้ให้ข้ามงวดนั้นแล้วบอกเลขหน้าและสาเหตุใน issues
+
+รวมหมวดงานเตรียมการของงวดไว้ใน preparation หากไม่มีหรืออ่านไม่ชัดให้ใส่ null จับคู่งานย่อยด้วยชื่อ ขอบเขต และงวดเดียวกัน ใส่ 0.00 เฉพาะเมื่อเอกสารยืนยันว่าค่าแรงเป็นศูนย์ งานที่จับคู่ไม่ได้หรืออ่านไม่ชัดให้เว้นจาก jobs แล้วระบุใน issues ห้ามเดาหรือหารเฉลี่ย ห้ามรวมงานเตรียมการซ้ำ ถ้าอ่านยอดรวมงวดหรือเปอร์เซ็นต์ไม่ได้ ให้เว้นทั้งงวดแล้วระบุใน issues ผลรวม jobs และ preparation ต้องไม่เกิน total แต่ต่ำกว่าได้ รายการที่ขาดให้บอกเลขหน้าและสาเหตุใน issues
+
+ตัวอย่างโครงสร้างเท่านั้น ให้แทนค่าตัวอย่างด้วยข้อมูลจากไฟล์จริง
+${JSON.stringify(pattern,null,2)}
+
+ทะเบียนงวดและรายการงานของโครงการ
+${JSON.stringify(catalog,null,2)}`;
+}
+
+async function copyLaborPrompt(){
+ const prompt=laborImportPrompt(),status=$('laborImportStatus'),fallback=$('laborPromptFallback');
+ try{
+  await navigator.clipboard.writeText(prompt);
+  fallback.hidden=true;
+  status.textContent='คัดลอกแล้ว นำไปวางใน ChatGPT พร้อมแนบ PDF ค่าแรง';
+ }catch{
+  fallback.hidden=false;
+  fallback.value=prompt;
+  fallback.select();
+  if(document.execCommand('copy')){
+   fallback.hidden=true;
+   status.textContent='คัดลอกแล้ว นำไปวางใน ChatGPT พร้อมแนบ PDF ค่าแรง';
+  }else{
+   status.textContent='เลือกข้อความให้แล้ว ใช้คำสั่งคัดลอกของอุปกรณ์';
+  }
+ }
+}
+
+function parseLaborImport(file){
+ const fail=message=>{throw Error(message)};
+ const shape=(obj,keys)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&
+  Object.keys(obj).length===keys.length&&keys.every(key=>Object.hasOwn(obj,key));
+ const hundredths=(s,label)=>{
+  if(typeof s!=='string'||!/^\d{1,10}\.\d{2}$/.test(s))fail('รูปแบบตัวเลขไม่ถูกต้อง · '+label);
+  return BigInt(s.replace('.',''));
+ };
+ if(!shape(file,['format','project_id','project_name','issues','installments'])||file.format!==laborImportFormat){
+  fail('รูปแบบไฟล์ค่าแรงไม่ตรงกับแม่แบบ labor-costs.json');
+ }
+ const header=laborFileHeader();
+ if(file.project_id!==header.project_id||file.project_name!==header.project_name)fail('ไฟล์นี้จัดทำสำหรับโครงการอื่น');
+ if(!Array.isArray(file.issues)||!file.issues.every(issue=>typeof issue==='string'&&issue.trim())||!Array.isArray(file.installments)){
+  fail('ตรวจรายการหมายเหตุและงวดในไฟล์');
+ }
+
+ const contract=p().contract.map(group=>({...group,jobs:[...group.jobs]}));
+ const settings={...cfg()};
+ const seen=new Set();
+ const conflicts=[];
+ const changes=file.installments.flatMap(group=>{
+  if(!shape(group,['installment_id','source_pages','basis_percent','total','preparation','jobs']))fail('โครงสร้างข้อมูลงวดไม่ถูกต้อง');
+  const id=group.installment_id;
+  const target=contract.find(item=>String(item.n)===id);
+  if(!target)fail('ไม่พบรหัสงวดในทะเบียน · '+id);
+  if(seen.has(id))fail('รหัสงวดซ้ำ · '+id);
+  seen.add(id);
+  if(!Array.isArray(group.source_pages)||!group.source_pages.length||
+   !group.source_pages.every(page=>Number.isSafeInteger(page)&&page>0)||
+   new Set(group.source_pages).size!==group.source_pages.length||
+   !Array.isArray(group.jobs))fail('ตรวจเลขหน้าและรายการงาน · '+id);
+
+  const basis=hundredths(group.basis_percent,id+' %');
+  if(basis===0n||basis>10000n)fail('เปอร์เซ็นต์ต้นทางต้องมากกว่า 0 และไม่เกิน 100 · '+id);
+  const total=hundredths(group.total,id+' ยอดรวมงวด');
+  const amount100=cents=>(cents*10000n+basis/2n)/basis;
+  if(amount100(total)>999999999999n)fail('ยอดค่าแรงหลังแปลงสูงเกินขอบเขตของแม่แบบ · '+id);
+  const incoming=new Map();
+  for(const row of group.jobs){
+   if(!shape(row,['job_id','amount'])||typeof row.job_id!=='string')fail('โครงสร้างรายการงานไม่ถูกต้อง · '+id);
+   if(!target.jobs.some((_,i)=>row.job_id===id+'.'+(i+1)))fail('ไม่พบงานในงวด · '+row.job_id);
+   if(incoming.has(row.job_id))fail('งานซ้ำ · '+row.job_id);
+   incoming.set(row.job_id,hundredths(row.amount,row.job_id));
+  }
+
+  if(group.preparation!==null){
+   const matches=target.jobs.map((name,i)=>/^(?:หมวด)?(?:งาน)?เตรียมการ$/.test(name.replace(/\s+/g,''))?i:-1).filter(i=>i>=0);
+   if(matches.length>1)fail('พบงานเตรียมการซ้ำในทะเบียน · '+id);
+   const index=matches[0]??target.jobs.length;
+   const key=id+'.'+(index+1);
+   if(incoming.has(key))fail('ยอดเตรียมการซ้ำกับรายการงาน · '+id);
+   incoming.set(key,hundredths(group.preparation,id+' เตรียมการ'));
+  }
+
+  const raw=[...incoming.values()].reduce((sum,amount)=>sum+amount,0n);
+  if(raw>total)fail('ยอดงานย่อยในเอกสารรวมกันเกินยอดงวด · '+id);
+  const budget=Number(amount100(total))/100;
+  const previous=settings['budget'+id];
+  const labels=[...target.jobs];
+  if(incoming.has(id+'.'+(labels.length+1)))labels.push('งานเตรียมการ');
+  let running=0n,allocated=0;
+  const jobs=[];
+  labels.forEach((label,i)=>{
+   const jobId=id+'.'+(i+1),settingKey=jobId+'labor';
+   let amount=settings[settingKey];
+   if(incoming.has(jobId)){
+    // Convert cumulative source cents in registry order so rounding cannot overallocate the budget.
+    const rounded=Number(amount100(running+incoming.get(jobId))-amount100(running));
+    running+=incoming.get(jobId);
+    jobs.push({id:jobId,label,before:settings[settingKey],after:rounded/100});
+    amount=rounded/100;
+   }
+   allocated+=Math.round(Number(amount||0)*100);
+  });
+  const remaining=(Math.round(budget*100)-allocated)/100;
+  if(remaining<0){
+   conflicts.push({id,budget,allocated:allocated/100});
+   return [];
+  }
+  target.jobs=labels;
+  for(const job of jobs)settings[job.id+'labor']=job.after.toFixed(2);
+  settings['budget'+id]=budget.toFixed(2);
+  return [{id,previous,budget,remaining,jobs,pages:group.source_pages,total:group.total,basis:group.basis_percent}];
+ });
+ return {contract,settings,changes,conflicts,issues:file.issues};
+}
+
+async function previewLaborImport(input){
+ const file=input.files[0];
+ if(!file)return;
+ input.value='';
+ const panel=$('laborImportReview'),activeProject=projectId;
+ const pending=document.createElement('p');
+ pending.textContent='กำลังอ่านไฟล์ค่าแรง…';
+ panel.replaceChildren(pending);
+ try{
+  const data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+  if(!pending.isConnected||activeProject!==projectId)return;
+  const preview=parseLaborImport(data);
+  const amount=n=>n==null||n===''?'—':money(n)+' บาท';
+  panel.innerHTML=`<h3>ตรวจยอดค่าแรงก่อนบันทึก</h3>
+  <div class="pactions">${preview.changes.length?`<button type="button" class="active" id="saveLaborImport">บันทึกค่าแรง ${preview.changes.length} งวด</button>`:'<strong>ไฟล์นี้ไม่มีงวดพร้อมนำเข้า</strong>'}<button type="button" id="cancelLaborImport">ปิด</button></div>
+  ${preview.conflicts.length?`<div class="labor-issues"><strong>${preview.conflicts.length} งวดต้องแก้ยอดจัดสรรก่อนนำเข้า</strong><ul>${preview.conflicts.map(group=>`<li>${value(installmentLabel(group.id))} · ยอดจัดสรรรวมงานเดิม ${amount(group.allocated)} เกินงบใหม่ ${amount(group.budget)}</li>`).join('')}</ul></div>`:''}
+  ${preview.issues.length?`<div class="labor-issues"><strong>รายการที่ต้องตรวจจากเอกสาร</strong><ul>${preview.issues.map(note=>`<li>${value(note)}</li>`).join('')}</ul></div>`:''}
+  ${preview.changes.map(group=>`<details open>
+   <summary>${value(installmentLabel(group.id))} · งบ ${amount(group.previous)} → ${amount(group.budget)}</summary>
+   <p>เอกสารหน้า ${group.pages.join(', ')} · ${amount(group.total)} ที่ ${group.basis}% · คงเหลือจัดสรร ${amount(group.remaining)}</p>
+   ${group.jobs.length?`<table><thead><tr><th>งาน</th><th>ยอดเดิม</th><th>ยอดใหม่ 100%</th></tr></thead><tbody>${group.jobs.map(row=>`<tr><td>${value(row.id)} ${value(row.label)}</td><td>${amount(row.before)}</td><td>${amount(row.after)}</td></tr>`).join('')}</tbody></table>`:''}
+  </details>`).join('')}`;
+  $('cancelLaborImport').onclick=()=>panel.replaceChildren();
+  if(!preview.changes.length)return;
+  $('saveLaborImport').onclick=()=>{
+   try{
+    if(!panel.isConnected||activeProject!==projectId)return;
+    const {contract,settings,changes,conflicts}=parseLaborImport(data);
+    const next={...planStore,projects:{...planStore.projects,[projectId]:{...p(),contract,settings}}};
+    localStorage.setItem(planKey,JSON.stringify(next));
+    planStore=next;
+    draw();
+    $('laborImportStatus').textContent='บันทึกค่าแรงแล้ว '+changes.length+' งวด'+
+     (conflicts.length?' · รอแก้ยอดจัดสรร '+conflicts.length+' งวด':'');
+   }catch(err){$('laborImportStatus').textContent='บันทึกไม่ได้ · '+err.message}
+  };
+ }catch(err){
+  if(pending.isConnected)panel.textContent='นำเข้าไม่ได้ · '+(err instanceof SyntaxError?'ไฟล์ต้องเป็น JSON ดิบตามแม่แบบ':err.message);
+ }
+}
+
+
+</script><script>
 
 const planKey='tman-plan-1';
 let planStore=JSON.parse(localStorage.getItem(planKey)||'null')||{v:1,projects:{}};
@@ -974,7 +1176,16 @@ function forecast(d){
  const budget=(Math.round(fullBudget*100)-Math.round(excluded*100))/100;
  return {actual,labor,machine,adjustment,avg,remaining,estimate,fullBudget,excluded,budget,count:confirmed.length}
 }
-function setup(){return `<section class="pbox"><h2>ทะเบียนงวดตามสัญญา</h2><div class="pactions"><button id="addContract">เพิ่มงวดเอง</button><label>นำเข้า PDF <input id="contractFile" type="file" accept="application/pdf"></label></div><div id="review"></div>${p().contract.map(c=>`<details><summary><input data-use="${value(c.n)}" type="checkbox" ${cfg()['use'+c.n]?'checked':''}> ${value(installmentLabel(c.n))} · ${money(c.price)} บาท · ${c.jobs.length} รายการ</summary><p>${c.jobs.map(value).join('<br>')}</p><small>${value(c.note)}</small><div class="pfields">${field('ค่าแรงต้นทุน '+value(installmentLabel(c.n))+' (100%) บาท','budget'+c.n,'number',cfg(),'budget')}</div></details>`).join('')}</section><section class="pbox"><h2>ตั้งค่าชุดงวดที่เลือก</h2><div class="pfields">${field('ต้นทุนใช้จริงยกมารวมแรงและเครื่องจักร (บาท)',scopeKey()+'base','number')}${field('ค่าเครื่องจักรที่รวมอยู่ในยอดยกมา (บาท)',scopeKey()+'openingMachine','number')}${field('ค่าแรงงานเพิ่ม–ลดตามงวดที่เลือก (บาท)',scopeKey()+'adjustment','number')}${field('ตัดยอดถึงวันที่',scopeKey()+'cut','date')}${field('วันเบิกงวด',scopeKey()+'claim','date')}${field('วันหยุด (YYYY-MM-DD คั่นด้วยช่องว่าง)','holidays')}</div></section>`}
+function setup(){return `<section class="pbox">
+ <h2>นำเข้าค่าแรงต้นทุน</h2>
+ <p>คัดลอกคำสั่งไปใช้ใน ChatGPT พร้อมแนบ PDF ค่าแรง แล้วนำไฟล์ labor-costs.json กลับมาตรวจและบันทึกที่นี่</p>
+ <div class="pactions"><button type="button" id="copyLaborPrompt">คัดลอกคำสั่งสำหรับ ChatGPT</button>
+ <button type="button" id="downloadLaborTemplate">ดาวน์โหลดแม่แบบ JSON</button>
+ <label class="btn">นำเข้าไฟล์ค่าแรงต้นทุน <input id="laborCostFile" type="file" accept=".json,application/json"></label></div>
+ <p id="laborImportStatus" role="status"></p>
+ <textarea id="laborPromptFallback" aria-label="คำสั่งสำหรับ ChatGPT" readonly hidden></textarea>
+ <div id="laborImportReview" aria-live="polite"></div>
+ </section><section class="pbox"><h2>ทะเบียนงวดตามสัญญา</h2><div class="pactions"><button id="addContract">เพิ่มงวดเอง</button><label>นำเข้า PDF <input id="contractFile" type="file" accept="application/pdf"></label></div><div id="review"></div>${p().contract.map(c=>`<details><summary><input data-use="${value(c.n)}" type="checkbox" ${cfg()['use'+c.n]?'checked':''}> ${value(installmentLabel(c.n))} · ${money(c.price)} บาท · ${c.jobs.length} รายการ</summary><p>${c.jobs.map(value).join('<br>')}</p><small>${value(c.note)}</small><div class="pfields">${field('ค่าแรงต้นทุน '+value(installmentLabel(c.n))+' (100%) บาท','budget'+c.n,'number',cfg(),'budget')}</div></details>`).join('')}</section><section class="pbox"><h2>ตั้งค่าชุดงวดที่เลือก</h2><div class="pfields">${field('ต้นทุนใช้จริงยกมารวมแรงและเครื่องจักร (บาท)',scopeKey()+'base','number')}${field('ค่าเครื่องจักรที่รวมอยู่ในยอดยกมา (บาท)',scopeKey()+'openingMachine','number')}${field('ค่าแรงงานเพิ่ม–ลดตามงวดที่เลือก (บาท)',scopeKey()+'adjustment','number')}${field('ตัดยอดถึงวันที่',scopeKey()+'cut','date')}${field('วันเบิกงวด',scopeKey()+'claim','date')}${field('วันหยุด (YYYY-MM-DD คั่นด้วยช่องว่าง)','holidays')}</div></section>`}
 function latest(key,d=date){for(const k of Object.keys(p().days).filter(k=>k<=d).sort().reverse()){if(day(k)[key]!==undefined&&day(k)[key]!=='')return day(k)[key]}return ''}
 function taskFields(){return jobs().map(j=>`<article><b>${value(j.id)} ${value(j.name)}</b><div class="pfields">${field('ปริมาณงาน',j.id+'qty','number')}${field('หน่วย',j.id+'unit')}${allocationFields(j)}${['start','end','rev','revEnd'].map((k,i)=>field(['เริ่มแผน','จบแผน','เริ่มแผนปรับ','จบแผนปรับ'][i],j.id+k,'date')).join('')}${field('ความก้าวหน้าจริง (%)','progress'+j.id,'number',{['progress'+j.id]:latest('progress'+j.id)})}</div></article>`).join('')||'เลือกงวดจากทะเบียนก่อน'}
 function workers(){
@@ -1184,6 +1395,7 @@ $('planner').addEventListener('change',e=>{
  else if(el.id==='spanMonths')months=+el.value;
  else if(el.id==='payFont')cfg().payFont=Number(el.value);
  else if(el.id==='dragMode')mode=el.value;
+ else if(el.id==='laborCostFile'){previewLaborImport(el);return}
  else if(el.id==='contractFile'){readContract(el.files[0]);return}else return;
  redraw()
 });
@@ -1367,6 +1579,8 @@ $('planner').addEventListener('click',e=>{
   if(count)current.closed=false;redraw();alert('คัดลอกแล้ว '+count+' ช่วงงาน')
  }
  if(el.id==='planPrint')window.print();
+ if(el.id==='copyLaborPrompt')copyLaborPrompt();
+ if(el.id==='downloadLaborTemplate')downloadLaborTemplate();
  if(el.id==='addContract')showManualContract();
  if(el.id==='acceptContract'){
   try{saveContracts(parseContract($('draftContract').value))}
