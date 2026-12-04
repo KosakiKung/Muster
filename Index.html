@@ -52,6 +52,11 @@ button,select,input{font:inherit;color:inherit}
 .split-table th,.split-table td{padding:7px;border-bottom:1px solid var(--ln);text-align:left;vertical-align:top}
 .split-table th{position:sticky;top:0;background:var(--sf);z-index:1}
 .split-table small{display:block;color:var(--mut)}
+.split-table .split-group-heading{padding:0;background:var(--tl)}
+.split-dialog .split-group-toggle{display:flex;align-items:baseline;gap:8px;width:100%;padding:9px 10px;border:0;border-radius:0;background:transparent;text-align:left}
+.split-group-toggle::before{content:"▸";flex:none}
+.split-group-toggle[aria-expanded="true"]::before{content:"▾"}
+.split-group-toggle small{margin-left:auto;flex:none}
 .split-table input[type="number"]{width:7rem}
 .split-picked{background:var(--split-color);color:#1B211D}
 .split-picked small{color:#48534b}
@@ -1073,7 +1078,9 @@ function laborImportPrompt(){
 
 รวมหมวดงานเตรียมการของงวดไว้ใน preparation หากไม่มีหรืออ่านไม่ชัดให้ใส่ null อ่านรายการงานตามกลุ่มงานย่อยที่ต้นฉบับกำหนด และรวมยอดของหัวข้องานเดียวกันเมื่อยืนยันว่าต่อเนื่องกัน ใส่ 0.00 เฉพาะเมื่อเอกสารยืนยันว่าค่าแรงเป็นศูนย์ งานที่ไม่ทราบชื่อหรือยอดให้อธิบายใน issues ห้ามเดาหรือหารเฉลี่ย ห้ามรวมงานเตรียมการซ้ำ ถ้าอ่านยอดรวมงวดหรือฐานเปอร์เซ็นต์ไม่ได้ ให้เว้นทั้งงวดแล้วระบุใน issues ผลรวม jobs และ preparation ต้องไม่เกิน total แต่ต่ำกว่าได้ ตรวจว่ามีรายการงวดละหนึ่งรายการ และชื่องานไม่ซ้ำภายในงวด
 
-เพิ่ม details ของแต่ละงวดเป็นบรรทัดข้อมูลดิบสำหรับแบ่งงาน เก็บพิกัด ref ของแต่ละบรรทัดให้ไม่ซ้ำในงวด (ชื่อชีตและแถว หรือหน้า PDF และลำดับแถว) เก็บ code ตามเอกสาร รวมชื่อรายการเดิมและชื่อกลุ่ม เก็บ quantity เป็นปริมาณเต็มรายการ และ installment_quantity เป็นปริมาณที่อยู่ในงวดนี้ ห้ามใช้ปริมาณเต็มแทน ถ้าต้นฉบับมีปริมาณเพียงค่าเดียวและยืนยันว่าเป็นปริมาณประจำงวด ให้ใส่ใน installment_quantity หน่วยใช้ตามเอกสาร เก็บ labor_unit_100 เป็นค่าแรงต่อหน่วย 100% และ labor_total เป็นค่าแรงรวมของบรรทัดที่ฐาน basis_percent ตามต้นฉบับ ค่า claim_total เป็นมูลค่าเบิกตามสัญญาที่ระบุว่าตรงกับปริมาณประจำงวดของแถวนี้เท่านั้น ห้ามใช้ BOQ วัสดุ หรือค่าแรงแทนยอดเบิก
+เพิ่ม details ของแต่ละงวดเป็นบรรทัดข้อมูลดิบสำหรับแบ่งงาน เก็บพิกัด ref ของแต่ละบรรทัดให้ไม่ซ้ำในงวด (ชื่อชีตและแถว หรือหน้า PDF และลำดับแถว) เก็บ code ตามเอกสาร ใช้ชื่อรายการเดิมใน name เก็บ quantity เป็นปริมาณเต็มรายการ และ installment_quantity เป็นปริมาณที่อยู่ในงวดนี้ ห้ามใช้ปริมาณเต็มแทน ถ้าต้นฉบับมีปริมาณเพียงค่าเดียวและยืนยันว่าเป็นปริมาณประจำงวด ให้ใส่ใน installment_quantity หน่วยใช้ตามเอกสาร เก็บ labor_unit_100 เป็นค่าแรงต่อหน่วย 100% และ labor_total เป็นค่าแรงรวมของบรรทัดที่ฐาน basis_percent ตามต้นฉบับ ค่า claim_total เป็นมูลค่าเบิกตามสัญญาที่ระบุว่าตรงกับปริมาณประจำงวดของแถวนี้เท่านั้น ห้ามใช้ BOQ วัสดุ หรือค่าแรงแทนยอดเบิก
+เก็บหมวดงานใน details[].group เพื่อให้ Muster พับหรือเปิดรายการตามหมวดในหน้าซอยงวด อ่านหัวหมวดจากเอกสารของแต่ละโครงการตามที่ระบุจริง เช่น หัวช่วงที่รวมเซลล์ใน Excel หรือหัวหมวดใน PDF ให้ทุกรายการใต้หัวเดียวกันใช้ข้อความ group เดียวกัน และคงเลขหรือรหัสหัวหมวดไว้เมื่ออยู่ในต้นฉบับ หากเอกสารแยกหัวหมวดและหัวข้อย่อยชัดเจน ใช้ "หัวหมวด / หัวข้อย่อย" เพื่อแยกหมวดที่มีชื่อซ้ำ เรียง details ตามลำดับต้นฉบับ เริ่มใช้ group ใหม่เมื่อพบหัวหมวดถัดไป ข้ามหัวตารางซ้ำเมื่อรายการเดิมต่อข้ามหน้า หัวหมวดที่ใช้จัดกลุ่มไม่ใช่รายการงานเพิ่ม หากยืนยันหัวหมวดไม่ได้ให้ใส่ group เป็น null ห้ามตั้งหมวดจากการเดาชื่อรายการ
+
 ขณะเขียน JSON ให้ตัวเลขทุกฟิลด์ใน details มีทศนิยมไม่เกิน 8 ตำแหน่ง เช่น 0.008138888888888888 ให้ส่ง 0.00813889 ใช้ JSON number แบบเลขฐานสิบ ไม่มีจุลภาคและไม่เติมศูนย์ท้าย ใช้ค่าก่อนปัดเศษในการรวมยอด และอ่าน labor_total จากต้นฉบับโดยตรง ห้ามคำนวณยอดใหม่จากปริมาณหรืออัตราที่ปัดแล้ว ยอดสรุปนอก details ยังใช้ข้อความทศนิยม 2 ตำแหน่ง ถ้าการปัดทำให้ปริมาณที่มีค่ากลายเป็นศูนย์ ให้ใส่ null และระบุค่าจริงกับพิกัดใน issues ถ้าฐานเปอร์เซ็นต์ของแถวปัดแล้วเป็นศูนย์ ให้รายงานค่านั้นใน issues และเว้นแถวนั้น ช่องที่ไม่มีข้อมูลใช้ null ส่วน ref และ name ต้องมีทุกแถว labor_total ต้องมีค่าที่ตรวจสอบได้ ใช้ [] เมื่อไม่มีรายละเอียด ห้ามใส่ทั้งบรรทัดลูกและยอดรวมหมวดซ้ำกัน ถ้ามีเพียงยอดของส่วนหนึ่งที่แตกย่อยไม่ได้ ให้เก็บเป็นบรรทัดเดียวและเว้นปริมาณประจำงวดไว้ อธิบายความคลาดเคลื่อนใน issues และคงรายการที่อ่านได้
 
 ตัวอย่างโครงสร้างเท่านั้น ให้แทนค่าตัวอย่างด้วยข้อมูลจากไฟล์จริง
@@ -1912,6 +1919,19 @@ function splitAllocationRow(row,index,item,canEdit){
   <td>${measurable?`<input type="number" min="0" step="any" data-line-quantity
     aria-label="ปริมาณ ${value(row.name)}" value="${value(item)}">`:'—'}</td></tr>`;
 }
+function splitWorkGroups(rows){
+ const groups=[];
+ rows.forEach((row,index)=>{
+  const label=typeof row.group==='string'?row.group.trim()||null:null;
+  let group=groups.at(-1);
+  if(!group||group.label!==label){
+   group={label,ref:row.ref,items:[]};
+   groups.push(group);
+  }
+  group.items.push({row,index});
+ });
+ return groups;
+}
 function splitDraftsForRows(rows,drafts,maxLabor,maxClaim,rebuild=false,previousRows=rows,previousLabor=maxLabor){
  const previousByRef=new Map(previousRows.map(row=>[row.ref,row]));
  const results=new Map(drafts.map(draft=>[draft.id,{...draft,items:[],error:''}]));
@@ -2089,7 +2109,8 @@ function editInstallmentSplit(parent,existing){
  const status=dialog.querySelector('[role=status]');
  const quantityUsed=(ref,except)=>drafts.reduce((sum,draft)=>sum+
   (draft.id!==except&&draft.method==='lines'?(Number(draft.quantities.get(ref))||0):0),0);
- let controls=[];
+ const expandedGroups=new Set();
+ let controls=[],groups=[];
  function refresh(){
   const check=splitDraftsForRows(rows,drafts,maxLabor,maxClaim,sourceEdited,previousRows);
   const dormant=record=>sourceEdited&&!record.original&&!record.quantities.size&&!record.ratio&&
@@ -2100,7 +2121,7 @@ function editInstallmentSplit(parent,existing){
   const fromLines=active.method==='lines';
   dialog.querySelector('#splitLines').hidden=!fromLines&&(!canEditSource||!rows.length);
   dialog.querySelector('#splitLines > p').textContent=fromLines?
-   `เลือกงานให้กับงวด ${active.id} แล้วแก้ปริมาณได้ในแถวเดียวกัน`:'แก้ไขรายการต้นทางได้จากตารางด้านล่าง';
+   `คลิกหมวดงานเพื่อเปิดรายการ แล้วเลือกปริมาณสำหรับงวด ${active.id}`:'คลิกหมวดงานเพื่อดูหรือแก้ไขรายการต้นทาง';
   dialog.querySelector('#splitRatio').hidden=fromLines;
   ratio.disabled=fromLines;
   claimMode.options[1].disabled=!fromLines;
@@ -2115,6 +2136,11 @@ function editInstallmentSplit(parent,existing){
     `${quantityText(row.limit)} / ${quantityText(available)} ${row.unit||''}`:available>1e-10?'เลือกทั้งรายการ':'จัดสรรแล้ว';
    tags.innerHTML=drafts.filter(draft=>draft.id!==active.id&&draft.method==='lines'&&Number(draft.quantities.get(row.ref))>0)
     .map(draft=>`<button type="button" class="split-tag" data-open-split-draft="${value(draft.id)}" style="--split-color:${splitColor(draft.color)}">${value(draft.id)}${row.installment_quantity>0?' · '+value(quantityText(draft.quantities.get(row.ref))):''}</button>`).join('');
+  }
+  for(const [index,group] of groups.entries()){
+   const count=fromLines?group.items.filter(({row})=>active.quantities.has(row.ref)).length:0;
+   body.querySelector(`[data-split-group="${index}"] small`).textContent=
+    `${group.items.length} รายการ${count?' · เลือก '+count:''}`;
   }
   for(const button of tabs.querySelectorAll('button')){
    const record=check.results.get(button.dataset.splitDraft);
@@ -2133,7 +2159,12 @@ function editInstallmentSplit(parent,existing){
   save.textContent=sourceEdited?(records.length?'บันทึกต้นทางและงวดย่อย':'บันทึกรายการต้นทาง'):'บันทึกงวดย่อยทั้งหมด';
   return {issue,records:[...records,...(nested.descendants||[])]};
  }
- function render(){
+ function render(visibleRef){
+  groups=splitWorkGroups(rows);
+  if(visibleRef){
+   const group=groups.find(group=>group.items.some(({row})=>row.ref===visibleRef));
+   if(group)expandedGroups.add(group.ref);
+  }
   form.style.setProperty('--split-color',splitColor(active.color));
   tabs.innerHTML=drafts.map(draft=>`<button type="button" data-split-draft="${value(draft.id)}" aria-pressed="${draft===active}"
    style="--tab-color:${splitColor(draft.color)}"><b>${value(draft.id)}</b> <small></small></button>`).join('');
@@ -2147,9 +2178,17 @@ function editInstallmentSplit(parent,existing){
    <label>หมายเหตุ / งานรออนุมัติ <input name="note" value="${value(active.note)}"></label>
   </div>
   ${!active.original&&drafts.length>1?'<button type="button" data-remove-draft>เอางวดนี้ออกจากร่าง</button>':''}
-  <div id="splitLines"><p>เลือกงานให้กับงวด ${value(active.id)} แล้วแก้ปริมาณได้ในแถวเดียวกัน</p>
+  <div id="splitLines"><p>เปิดหมวดงานเพื่อเลือกรายการ</p>
    <div class="split-table"><table><thead><tr><th>งานต้นทาง</th><th>ปริมาณเต็ม</th><th>ปริมาณงวด / จัดสรรได้</th><th>ค่าแรง/หน่วย 100%</th><th>ค่าแรงงวด 100%</th><th>ปริมาณที่เลือก</th></tr></thead>
-   <tbody>${rows.map((row,index)=>splitAllocationRow(row,index,active.quantities.get(row.ref),canEditSource)).join('')}</tbody></table></div>
+   ${groups.map((group,index)=>{
+    const controlId='split-work-group-'+index,open=expandedGroups.has(group.ref);
+    return `<tbody><tr><td class="split-group-heading" colspan="6">
+     <button type="button" class="split-group-toggle" data-split-group="${index}" aria-controls="${controlId}" aria-expanded="${open}">
+      <b>${value(group.label||'ไม่ระบุหมวดงาน')}</b><small></small>
+     </button></td></tr></tbody>
+     <tbody id="${controlId}" ${open?'':'hidden'}>${group.items.map(({row,index})=>
+      splitAllocationRow(row,index,active.quantities.get(row.ref),canEditSource)).join('')}</tbody>`;
+   }).join('')}</table></div>
   </div>`;
   form.elements.method.value=active.method;
   form.elements.claimMode.value=active.claimMode;
@@ -2190,6 +2229,14 @@ function editInstallmentSplit(parent,existing){
  };
  dialog.querySelector('[data-new-split]').onclick=()=>{active=addDraft();render();form.elements.title.focus()};
  body.onclick=e=>{
+  const toggle=e.target.closest('[data-split-group]');
+  if(toggle){
+   const group=groups[Number(toggle.dataset.splitGroup)],open=toggle.getAttribute('aria-expanded')==='false';
+   if(open)expandedGroups.add(group.ref);else expandedGroups.delete(group.ref);
+   toggle.setAttribute('aria-expanded',String(open));
+   $(toggle.getAttribute('aria-controls')).hidden=!open;
+   return;
+  }
   const source=e.target.closest('[data-edit-source]');
   if(source){
    const index=Number(source.closest('[data-split-row]').dataset.splitRow);
@@ -2198,7 +2245,7 @@ function editInstallmentSplit(parent,existing){
     sourceEdited=true;
     rows=laborSourceRows(details);
     const position=body.scrollTop,table=body.querySelector('.split-table'),tableTop=table.scrollTop,tableLeft=table.scrollLeft;
-    render();
+    render(updated.ref);
     body.scrollTop=position;
     const nextTable=body.querySelector('.split-table');
     nextTable.scrollTop=tableTop;nextTable.scrollLeft=tableLeft;
