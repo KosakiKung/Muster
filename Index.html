@@ -199,13 +199,37 @@ button,select,input{font:inherit;color:inherit}
 .crew-dialog::backdrop{background:#15231c35}.crew-dialog header{margin:0 0 10px}.crew-dialog h2{font-size:19px;margin:4px 0}.crew-dialog header button{float:right}.crew-dialog small{color:var(--mut)}.crew-list{max-height:48dvh;overflow:auto}.crew-list h3{font-size:14px;background:var(--bg);padding:4px 8px}.crew-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--ln)}.crew-row small{display:block}.crew-row label{cursor:pointer}.crew-dialog footer{display:flex;justify-content:flex-end;gap:8px;padding-top:12px}.crew-dialog button,.crew-dialog select{font:inherit;padding:5px 10px;border:1px solid var(--ln);border-radius:6px;background:var(--sf);color:var(--ink)}.crew-dialog .crew-save{background:#263e34;color:white}
 @media screen{
  .wrap:has(#pReport):has(#planner:not([hidden])){max-width:none}
- .scrollplan{overflow:visible}
- .calendar{width:100%;margin-bottom:12px}
- .calendar .task-col{width:15%}.calendar .pay-col{width:5%}.calendar .qty-col{width:4%}.calendar .count-col,.calendar .pct-col{width:3%}
- .calendar td,.calendar th{overflow-wrap:anywhere}
- .calendar td.day,.calendar .item{min-width:0}
- .calendar.dense thead .day{font-size:clamp(7px,.64vw,10px)}.calendar.medium thead .day{font-size:clamp(9px,.85vw,11px)}
- @media(max-width:940px){.calendar .task-col{width:25%}.calendar .pay-col{width:10%}.calendar .qty-col{width:7%}.calendar .count-col,.calendar .pct-col{width:6%}.calendar [data-d]{padding:4px 0}}
+ #pReport .scrollplan{overflow:auto;max-width:100%;overscroll-behavior-inline:contain}
+ #pReport .calendar{--report-pay:82px;--report-qty:68px;--report-count:52px;--report-pct:56px;--report-metric:90px;
+  --report-meta:calc(var(--report-fixed) + var(--report-pay) + var(--report-qty) + var(--report-count) + var(--report-pct) + var(--report-internal)*var(--report-metric));
+  width:calc(var(--report-meta) + var(--report-days)*var(--report-day));border-collapse:separate;border-spacing:0;margin-bottom:6px}
+ #pReport .calendar.report-compact{--report-meta:var(--report-fixed)}
+ .calendar .task-col{width:var(--report-fixed)}.calendar .pay-col{width:var(--report-pay)}
+ .calendar .qty-col{width:var(--report-qty)}.calendar .count-col{width:var(--report-count)}
+ .calendar .pct-col{width:var(--report-pct)}.calendar .internal-col{width:var(--report-metric)}
+ .calendar .date-col{width:var(--report-day)}
+ .calendar td,.calendar th{overflow-wrap:anywhere;border-width:0 1px 1px 0}
+ .calendar tbody tr[data-job]{height:var(--report-row)}
+ #pReport .calendar td.day{touch-action:auto}
+ .calendar .report-frozen{position:sticky;z-index:2;background:#fff;left:0}
+ .calendar thead .report-frozen,.calendar .report-group .report-frozen,.calendar .daily-pay .report-frozen{background:#f0f3f1}
+ .calendar .report-frozen-1{left:var(--report-fixed)}
+ .calendar .report-frozen-2{left:calc(var(--report-fixed) + var(--report-pay))}
+ .calendar .report-frozen-3{left:calc(var(--report-fixed) + var(--report-pay) + var(--report-qty))}
+ .calendar .report-frozen-4{left:calc(var(--report-fixed) + var(--report-pay) + var(--report-qty) + var(--report-count))}
+ .calendar .report-frozen-metric{left:calc(var(--report-fixed) + var(--report-pay) + var(--report-qty) + var(--report-count) + var(--report-pct) + var(--report-metric-index)*var(--report-metric))}
+ .calendar .report-frozen:nth-last-child(1 of .report-frozen){box-shadow:2px 0 2px #18231a22}
+ .calendar [data-d]{padding:4px 0}
+ .report-compact-meta{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 4px;margin:4px 0 0}
+ .report-compact-meta dt,.report-compact-meta dd{margin:0}
+ .report-compact-meta dd{text-align:right;font-weight:600}
+}
+.report-layout-controls{margin-top:8px}
+.report-layout-controls output{color:var(--mut)}
+#planner .report-back-office{display:flex;align-items:center;gap:6px;min-height:34px;padding:0 4px}
+@media print{
+ .scrollplan{max-width:none}
+ #pReport .calendar .date-col{width:auto}
 }
 #planner .budget-link{padding:0 2px;border:0;border-radius:2px;color:#165943;background:transparent;font:inherit;text-decoration:underline dotted;max-width:100%;overflow-wrap:anywhere}
 .calendar .wage-mark{font-size:var(--pay-font);display:block;width:100%;height:1.3em;margin:auto;fill:#9b2927}
@@ -2453,35 +2477,130 @@ function installmentDetails(installments){
   </div>`).join('')}</dl>
  </section>`;
 }
-function timeline(){
- const js=jobs(),first=month+'-01',last=new Date(Date.UTC(+month.slice(0,4),+month.slice(5)+months-1,0,12)).toISOString().slice(0,10),ds=dates(first,last),c={...cfg(),...scoped()},f=forecast(date);
- const width=$('planner').clientWidth || window.innerWidth;
- const dailyJobs=new Map();
- for(const d of ds){
+const reportLayoutFields=[
+ {key:'fixed',label:'ความกว้างแถบซ้าย',min:104,max:420,normal:210,compact:152},
+ {key:'day',label:'ความกว้างช่องวัน',min:22,max:90,normal:32,compact:38},
+ {key:'row',label:'ความสูงแถว',min:28,max:120,normal:34,compact:42}
+];
+function reportLayout(){
+ const compact=window.matchMedia('(max-width: 700px)').matches;
+ const meta=258+(cfg().reportBackOffice?90*reportInternalColumns.length:0);
+ const reserved=compact?126:meta+126;
+ const fixed=Math.round(Math.max(104,Math.min(420,window.innerWidth-reserved,
+  Number(cfg().reportLayout?.fixed)||(compact?152:210))));
+ return reportLayoutFields.map(field=>{
+  const max=field.key==='fixed'?Math.min(field.max,Math.max(field.min,window.innerWidth-reserved)):field.max;
+  const saved=Number(cfg().reportLayout?.[field.key]);
+  const natural=compact?field.compact:field.key==='day'?
+   Math.min(field.normal,Math.floor((window.innerWidth-32-fixed-meta)/31)):field.normal;
+  const size=Math.round(Math.max(field.min,Math.min(max,saved||natural)));
+  return {...field,max,size};
+ });
+}
+function reportControls(){
+ return `<details class="report-layout-controls"><summary>ปรับขนาดตาราง</summary><div class="pfields">
+  ${reportLayout().map(({key,label,min,max,size})=>`<label>${label}
+   <input type="range" data-report-size="${key}" min="${min}" max="${max}" value="${size}">
+   <output data-report-output="${key}">${size} px</output></label>`).join('')}
+ </div></details>`;
+}
+function reportLaborPercent(actual,budget){
+ if(!(budget>0))return '—';
+ return money(actual/budget*100)+'%';
+}
+const reportInternalColumns=[
+ {key:'labor-ratio',label:'ใช้ค่าแรง / ต้นทุน',text:(job,settings,spent)=>reportLaborPercent(spent.get(job.id)||0,Number(settings[job.id+'labor']))}
+];
+function timeline(printing=false){
+ const js=jobs(),groups=selected(),first=month+'-01';
+ const last=new Date(Date.UTC(+month.slice(0,4),+month.slice(5)+months-1,0,12)).toISOString().slice(0,10);
+ const ds=dates(first,last),c={...cfg(),...scoped()},f=forecast(date);
+ const compact=!printing&&window.matchMedia('(max-width: 700px)').matches;
+ const internal=!printing&&c.reportBackOffice?reportInternalColumns:[];
+ const metaSpan=compact?1:5+internal.length;
+ const dailyJobs=new Map(),spent=new Map();
+ for(const d of new Set([...ds,...(internal.length?Object.keys(p().days).filter(day=>day<=date):[])])){
   const sums=new Map();
   for(const a of assignments(d))for(const slot of ['am','pm']){
-   const id=a[slot];if(id)sums.set(id,(sums.get(id)||0)+Number(a.half||0));
+   const id=a[slot];
+   if(!id)continue;
+   const pay=Number(a.half||0);
+   sums.set(id,(sums.get(id)||0)+pay);
+   if(internal.length&&d<=date)spent.set(id,(spent.get(id)||0)+pay);
   }
   dailyJobs.set(d,sums);
  }
- const bands=[];
- if(width>=900 || window.matchMedia('print').matches)bands.push(ds);
- else{
-  const limit=width<520?7:width<700?14:31;
-  for(const m of new Set(ds.map(d=>d.slice(0,7)))){
-   const days=ds.filter(d=>d.startsWith(m));
-   for(let i=0;i<days.length;i+=limit)bands.push(days.slice(i,i+limit));
-  }
- }
- function renderBand(ds){
  const cells=fn=>ds.map(d=>`<td data-date="${d}" class="day ${isOff(d)?'offday':''} ${d===c.claim?'due':''}">${fn(d)}</td>`).join('');
- return `<table class="timeline calendar ${ds.length>62?'dense':ds.length>31?'medium':''} ${mode==='crew'?'crew-mode':''}"><colgroup><col class="task-col"><col class="pay-col"><col class="qty-col"><col class="count-col"><col class="pct-col"><col span="${ds.length}"></colgroup><thead><tr><th rowspan="2" class="item">รายการงาน</th><th rowspan="2">ค่าแรงต้นทุน (บาท)</th><th rowspan="2">ปริมาณ</th><th rowspan="2">วันแผน</th><th rowspan="2">จริง %</th>${[...new Set(ds.map(d=>d.slice(0,7)))].map(m=>`<th colspan="${ds.filter(d=>d.startsWith(m)).length}">${MON[Number(m.slice(5))-1]} ${Number(m.slice(0,4))+543}</th>`).join('')}</tr><tr>${cells(d=>+d.slice(-2))}</tr></thead><tbody>${selected().map(g=>`<tr><th colspan="${ds.length+5}">${value(installmentLabel(g.n))} · มูลค่า ${money(g.price)} บาท · <button class="budget-link" data-wage-budget="${value(g.n)}">งบค่าแรง ${money(c['budget'+g.n]||0)} บาท</button></th></tr>`+js.filter(j=>j.n===g.n).map(j=>`<tr data-job="${value(j.id)}"><td>${value(j.id)} ${value(j.name)}${c[j.id+'excludeLabor']?`<span class="excluded-cost">ยังไม่นับต้นทุน${c[j.id+'excludeReason']?' · '+value(c[j.id+'excludeReason']):''}</span>`:''}</td><td><button class="budget-link" aria-label="จัดสรรค่าแรงงาน ${value(j.id)}" data-wage-budget="${value(g.n)}" data-focus-job="${value(j.id)}">${c[j.id+'labor']?money(c[j.id+'labor']):'—'}</button></td><td>${value(planQuantityText(c[j.id+'qty']))} ${value(c[j.id+'unit'])}</td><td>${work(c[j.id+'start'],c[j.id+'end']).filter(d=>scheduled(c,j.id,'start',d)).length}</td><td>${value(latest('progress'+j.id)||'—')}</td>${cells(d=>`<span data-d="${d}" ${mode==='crew'?`role="button" tabindex="0" aria-label="จัดคน งาน ${value(j.id)} วันที่ ${d}"`:''}>${[['start','end','#222'],['rev','revEnd','#246bd2']].map(([a,b,col])=>`<i style="border-top:3px solid ${scheduled(c,j.id,a,d)&&!isOff(d)?col:'transparent'}"></i>`).join('')}<i style="border-top:3px solid ${d<=date&&dailyJobs.get(d).has(j.id)?'#c31e2a':'transparent'}"></i>${d<=date&&dailyJobs.get(d).has(j.id)?wageMark(dailyJobs.get(d).get(j.id)):''}${mode==='crew'&&dailyJobs.get(d).has(j.id)?'</span><span class="crew-fill-handle" data-copy-crew title="ลากเพื่อคัดลอกคนและกะไปวันอื่น" aria-hidden="true"></span>':'</span>'}`)}</tr>`).join('')).join('')}<tr class="daily-pay"><th colspan="5">ค่าแรงรวมทุกประเภทต่อวัน (งวดที่เลือก)</th>${cells(d=>d<=date&&p().days[d]?money(js.reduce((s,j)=>s+(dailyJobs.get(d).get(j.id)||0),0)):'')}</tr>${['ค่าแรงโครงสร้างต่อวัน','ค่าเครื่องจักรต่อวัน','ค่าแรงสะสมในช่วงที่แสดง','เครื่องจักรสะสมในช่วงที่แสดง'].map((label,i)=>`<tr class="daily-pay"><th colspan="5">${label}</th>${cells(d=>d<=date&&p().days[d]?money(i<2?(i?day(d).machine||0:costs(d)):Object.keys(p().days).filter(k=>k>=first&&k<=d).reduce((s,k)=>s+(i===2?costs(k):Number(day(k).machine||0)),0)):'')}</tr>`).join('')}</tbody></table>`;
+ const leftAttrs=index=>index>=5?
+  `class="report-frozen report-frozen-metric" style="--report-metric-index:${index-5}"`:
+  `class="report-frozen report-frozen-${index}"`;
+ const header=(label,index)=>`<th rowspan="2" ${leftAttrs(index)}>${label}</th>`;
+ const fullHead=['รายการงาน','ค่าแรงต้นทุน (บาท)','ปริมาณ','วันแผน','จริง %',...internal.map(column=>column.label+' (%)')].map(header).join('');
+ function jobMeta(job,group){
+  const id=job.id;
+  const name=`${value(id)} ${value(job.name)}${c[id+'excludeLabor']?`<span class="excluded-cost">ยังไม่นับต้นทุน${c[id+'excludeReason']?' · '+value(c[id+'excludeReason']):''}</span>`:''}`;
+  const budget=`<button class="budget-link" aria-label="จัดสรรค่าแรงงาน ${value(id)}" data-wage-budget="${value(group.n)}" data-focus-job="${value(id)}">${c[id+'labor']?money(c[id+'labor']):'—'}</button>`;
+  const qty=`${value(planQuantityText(c[id+'qty']))} ${value(c[id+'unit'])}`.trim();
+  const count=work(c[id+'start'],c[id+'end']).filter(d=>scheduled(c,id,'start',d)).length;
+  const progress=value(latest('progress'+id)||'—');
+  const metrics=internal.map(column=>column.text(job,c,spent));
+  if(compact){
+   return `<td ${leftAttrs(0)}><strong>${name}</strong><dl class="report-compact-meta">
+    <dt>ต้นทุน (บาท)</dt><dd>${budget}</dd>
+    ${qty?`<dt>ปริมาณ</dt><dd>${qty}</dd>`:''}
+    <dt>วันแผน</dt><dd>${count}</dd><dt>จริง %</dt><dd>${progress}</dd>
+    ${internal.map((column,i)=>`<dt>${column.label}</dt><dd data-report-metric="${column.key}">${metrics[i]}</dd>`).join('')}
+   </dl></td>`;
+  }
+  return [name,budget,qty,count,progress,...metrics].map((cell,i)=>`<td ${leftAttrs(i)}${i>=5?` data-report-metric="${internal[i-5].key}"`:''}>${cell}</td>`).join('');
  }
- return `<section id="pReport" style="--pay-font:${Number(cfg().payFont)||9}px"><h2>แผนงานประจำงวด ${value(p().name)}</h2><p>รายการงวด ${selected().map(c=>value(c.n)).join(', ')||'—'} · รายงาน ณ ${date} · กำหนดเบิก ${value(c.claim||'—')}</p><p class="legend"><b>━ แผนเดิม</b><b style="color:#2563bb">━ แผนปรับ</b><b style="color:#c73131">━ ทำจริง</b><b style="color:#8165ac">┆ วันเบิก</b></p>${installmentDetails(selected())}<div class="scrollplan">${bands.map(renderBand).join('')}</div><div class="report-foot">${summaryCosts(f)}<div class="report-forecast"><p>ต้นทุนสะสม ${f.actual===null?'—':money(f.actual)} บาท · เฉลี่ย 10 วันทำงาน ${f.avg===null?'รอยืนยัน '+(10-f.count)+' วัน':money(f.avg)+' บาท/วัน'} · เหลือ ${f.remaining} วันทำงาน</p><b>คาดการณ์ ณ วันเบิก ${f.estimate===null?'—':money(f.estimate)+' บาท'}　${f.budget>0&&f.estimate!==null?money(100*f.estimate/f.budget)+'%':''}</b></div>${reportStatus()}</div></section>`
+ function jobCells(job){
+  return cells(d=>{
+   const sums=dailyJobs.get(d),has=sums.has(job.id),actual=d<=date&&has;
+   return `<span data-d="${d}" ${mode==='crew'?`role="button" tabindex="0" aria-label="จัดคน งาน ${value(job.id)} วันที่ ${d}"`:''}>${[['start','#222'],['rev','#246bd2']].map(([layer,color])=>
+    `<i style="border-top:3px solid ${scheduled(c,job.id,layer,d)&&!isOff(d)?color:'transparent'}"></i>`).join('')}
+    <i style="border-top:3px solid ${actual?'#c31e2a':'transparent'}"></i>${actual?wageMark(sums.get(job.id)):''}</span>
+    ${mode==='crew'&&has?'<span class="crew-fill-handle" data-copy-crew title="ลากเพื่อคัดลอกคนและกะไปวันอื่น" aria-hidden="true"></span>':''}`;
+  });
+ }
+ const sectionRows=groups.map(group=>{
+  const label=`${value(installmentLabel(group.n))} · มูลค่า ${money(group.price)} บาท · <button class="budget-link" data-wage-budget="${value(group.n)}">งบค่าแรง ${money(c['budget'+group.n]||0)} บาท</button>`;
+  const heading=printing?`<th colspan="${ds.length+metaSpan}">${label}</th>`:
+   `<th colspan="${metaSpan}" ${leftAttrs(0)}>${label}</th><td colspan="${ds.length}"></td>`;
+  return `<tr class="report-group">${heading}</tr>`+js.filter(job=>job.n===group.n).map(job=>
+   `<tr data-job="${value(job.id)}">${jobMeta(job,group)}${jobCells(job)}</tr>`).join('');
+ }).join('');
+ const dailyRows=['ค่าแรงรวมทุกประเภทต่อวัน (งวดที่เลือก)','ค่าแรงโครงสร้างต่อวัน','ค่าเครื่องจักรต่อวัน','ค่าแรงสะสมในช่วงที่แสดง','เครื่องจักรสะสมในช่วงที่แสดง'].map((label,i)=>
+  `<tr class="daily-pay"><th colspan="${metaSpan}" ${leftAttrs(0)}>${label}</th>${cells(d=>{
+   if(d>date||!p().days[d])return '';
+   if(i===0)return money(js.reduce((sum,job)=>sum+(dailyJobs.get(d).get(job.id)||0),0));
+   if(i===1)return money(costs(d));
+   if(i===2)return money(day(d).machine||0);
+   return money(Object.keys(p().days).filter(k=>k>=first&&k<=d).reduce((sum,k)=>sum+(i===3?costs(k):Number(day(k).machine||0)),0));
+  })}</tr>`).join('');
+ const sizes=reportLayout().map(({key,size})=>`--report-${key}:${size}px`).join(';');
+ const monthHead=[...new Set(ds.map(d=>d.slice(0,7)))].map(m=>`<th colspan="${ds.filter(d=>d.startsWith(m)).length}">${MON[Number(m.slice(5))-1]} ${Number(m.slice(0,4))+543}</th>`).join('');
+ return `<section id="pReport" style="--pay-font:${Number(cfg().payFont)||9}px;${sizes};--report-days:${ds.length};--report-internal:${internal.length}"><h2>แผนงานประจำงวด ${value(p().name)}</h2>
+ <p>รายการงวด ${groups.map(group=>value(group.n)).join(', ')||'—'} · รายงาน ณ ${date} · กำหนดเบิก ${value(c.claim||'—')}</p>
+ <p class="legend"><b>━ แผนเดิม</b><b style="color:#2563bb">━ แผนปรับ</b><b style="color:#c73131">━ ทำจริง</b><b style="color:#8165ac">┆ วันเบิก</b></p>${installmentDetails(groups)}
+ ${internal.length?'<p class="key hideprint">ใช้ค่าแรง / ต้นทุน = ค่าแรงทุกกะที่จัดลงงานถึงวันที่รายงาน ÷ ค่าแรงต้นทุนของงาน</p>':''}
+ <div class="scrollplan" role="region" aria-label="ตารางแผนงาน เลื่อนดูวันที่" tabindex="0">
+ <table class="timeline calendar ${compact?'report-compact':''} ${mode==='crew'?'crew-mode':''}">
+ <colgroup><col class="task-col">${compact?'':'<col class="pay-col"><col class="qty-col"><col class="count-col"><col class="pct-col">'+internal.map(()=>'<col class="internal-col">').join('')}<col class="date-col" span="${ds.length}"></colgroup>
+ <thead><tr>${compact?header('รายการงานและค่าแรง',0):fullHead}${monthHead}</tr><tr>${cells(d=>+d.slice(-2))}</tr></thead>
+ <tbody>${sectionRows}${dailyRows}</tbody></table></div>
+ <div class="report-foot">${summaryCosts(f)}<div class="report-forecast"><p>ต้นทุนสะสม ${f.actual===null?'—':money(f.actual)} บาท · เฉลี่ย 10 วันทำงาน ${f.avg===null?'รอยืนยัน '+(10-f.count)+' วัน':money(f.avg)+' บาท/วัน'} · เหลือ ${f.remaining} วันทำงาน</p>
+ <b>คาดการณ์ ณ วันเบิก ${f.estimate===null?'—':money(f.estimate)+' บาท'}　${f.budget>0&&f.estimate!==null?money(100*f.estimate/f.budget)+'%':''}</b></div>${reportStatus()}</div></section>`;
 }
 function draw(){
+ const reportLeft=document.querySelector('.scrollplan')?.scrollLeft;
+ const layoutOpen=$('planner').querySelector('.report-layout-controls')?.open;
  site=planScanKey();
- $('planner').innerHTML=`<h1>วางแผนงวดงาน</h1><div class="pfields"><label>โครงการ / อาคาร<select id="projectPick">${buildingOptions(projectId)}</select></label><button id="newProject">เพิ่มอาคาร</button><button id="manageProject">จัดการอาคาร</button><label>วันที่ทำงาน / รายงาน<input id="pDate" type="date" value="${date}"></label></div><nav class="pnav">${['ทะเบียนงวด','แผนและผลงาน','จัดคนรายวัน','Report'].map((t,i)=>`<button data-tab="${i}" class="${tab===i?'active':''}">${t}</button>`).join('')}</nav>`+([setup,()=>`<section class="pbox"><h2>แผนและผลงานรายรายการ</h2>${taskFields()}</section>`,workers,()=>`<section class="pbox"><div class="pfields"><label>เดือนเริ่มแสดง<input id="pMonth" type="month" value="${month}"></label><label>จำนวนเดือน<select id="spanMonths">${[1,2,3].map(n=>`<option ${n===months?'selected':''}>${n}</option>`)}</select></label><label>การกดช่องตาราง<select id="dragMode"><option value="crew" ${mode==='crew'?'selected':''}>จัดคนลงงาน</option><option value="start" ${mode==='start'?'selected':''}>แผนเดิม</option><option value="rev" ${mode==='rev'?'selected':''}>แผนปรับ</option></select></label><small>${mode==='crew'?'แตะช่องเพื่อจัดคน หรือลากจุดมุมขวาล่างเพื่อคัดลอกกะไปยังวันที่มีสแกน':'แตะช่องว่างเพื่อเพิ่มวัน แตะบนเส้นเพื่อลบวัน หรือลากเพื่อเพิ่มหรือลบทั้งช่วง'} </small><label>ขนาดตัวเลขค่าแรง<select id="payFont">${[7,9,11,13].map(n=>`<option value="${n}" ${n===(Number(cfg().payFont)||9)?'selected':''}>${n} px</option>`).join('')}</select></label><button id="planPrint">พิมพ์ / PDF</button></div><div id="crewFillStatus" role="status"></div></section>`+timeline()][tab])()
+ $('planner').innerHTML=`<h1>วางแผนงวดงาน</h1><div class="pfields"><label>โครงการ / อาคาร<select id="projectPick">${buildingOptions(projectId)}</select></label><button id="newProject">เพิ่มอาคาร</button><button id="manageProject">จัดการอาคาร</button><label>วันที่ทำงาน / รายงาน<input id="pDate" type="date" value="${date}"></label></div><nav class="pnav">${['ทะเบียนงวด','แผนและผลงาน','จัดคนรายวัน','Report'].map((t,i)=>`<button data-tab="${i}" class="${tab===i?'active':''}">${t}</button>`).join('')}</nav>`+([setup,()=>`<section class="pbox"><h2>แผนและผลงานรายรายการ</h2>${taskFields()}</section>`,workers,()=>`<section class="pbox"><div class="pfields"><label>เดือนเริ่มแสดง<input id="pMonth" type="month" value="${month}"></label><label>จำนวนเดือน<select id="spanMonths">${[1,2,3].map(n=>`<option ${n===months?'selected':''}>${n}</option>`)}</select></label><label>การกดช่องตาราง<select id="dragMode"><option value="crew" ${mode==='crew'?'selected':''}>จัดคนลงงาน</option><option value="start" ${mode==='start'?'selected':''}>แผนเดิม</option><option value="rev" ${mode==='rev'?'selected':''}>แผนปรับ</option></select></label><small>${mode==='crew'?'แตะช่องเพื่อจัดคน หรือลากจุดมุมขวาล่างเพื่อคัดลอกกะไปยังวันที่มีสแกน':'แตะช่องว่างเพื่อเพิ่มวัน แตะบนเส้นเพื่อลบวัน หรือลากเพื่อเพิ่มหรือลบทั้งช่วง'} </small><label>ขนาดตัวเลขค่าแรง<select id="payFont">${[7,9,11,13].map(n=>`<option value="${n}" ${n===(Number(cfg().payFont)||9)?'selected':''}>${n} px</option>`).join('')}</select></label><label class="report-back-office"><span>หลังบ้าน</span><input id="reportBackOffice" type="checkbox" role="switch" ${cfg().reportBackOffice?'checked':''}></label>
+ <button id="planPrint">พิมพ์ / PDF</button></div>${reportControls()}<div id="crewFillStatus" role="status"></div></section>`+timeline()][tab])()
+ const scroll=document.querySelector('.scrollplan'),layout=$('planner').querySelector('.report-layout-controls');
+ if(scroll&&reportLeft!==undefined)scroll.scrollLeft=reportLeft;
+ if(layout&&layoutOpen)layout.open=true;
 }
 function redraw(){storePlan();draw()}
 $('scanBuilding').onchange=e=>{projectId=e.target.value;renderScanBuildings();clearScanResult()};
@@ -2489,8 +2608,20 @@ $('newScanBuilding').onclick=addBuilding;
 $('manageScanBuilding').onclick=manageBuilding;
 $('openScan').onclick=()=>{renderScanBuildings();if(D?.siteKey!==planScanKey())clearScanResult();else histRender();$('scanner').hidden=false;$('planner').hidden=true;$('openScan').className='active';$('openPlan').className=''};
 $('openPlan').onclick=()=>{$('scanner').hidden=true;$('planner').hidden=false;$('openPlan').className='active';$('openScan').className='';draw()};
+$('planner').addEventListener('input',e=>{
+ const key=e.target.dataset.reportSize;
+ if(!key)return;
+ const size=Number(e.target.value);
+ $('pReport').style.setProperty('--report-'+key,size+'px');
+ $('planner').querySelector(`[data-report-output="${key}"]`).textContent=size+' px';
+});
 $('planner').addEventListener('change',e=>{
- const el=e.target,share=el.dataset.share,k=share?share+'labor':el.dataset.field;
+ const el=e.target;
+ if(el.dataset.reportSize){
+  cfg().reportLayout={...cfg().reportLayout,[el.dataset.reportSize]:Number(el.value)};
+  storePlan();return;
+ }
+ const share=el.dataset.share,k=share?share+'labor':el.dataset.field;
  const isJobCost=k&&/\.\d+labor$/.test(k)&&el.dataset.costKind!=='budget';
  if(k && (isJobCost||el.dataset.costKind==='budget')){
   const n=isJobCost?k.slice(0,k.lastIndexOf('.')):k.slice('budget'.length),budget=Number(cfg()['budget'+n]||0);
@@ -2521,6 +2652,9 @@ $('planner').addEventListener('change',e=>{
  else if(el.id==='pMonth'&&el.value)month=el.value;
  else if(el.id==='spanMonths')months=+el.value;
  else if(el.id==='payFont')cfg().payFont=Number(el.value);
+ else if(el.id==='reportBackOffice'){
+  cfg().reportBackOffice=el.checked;redraw();$('reportBackOffice').focus({preventScroll:true});return;
+ }
  else if(el.id==='dragMode')mode=el.value;
  else if(el.id==='laborCostFile'){previewLaborImport(el);return}
  else if(el.id==='contractJsonFile'){readContractJson(el);return}
@@ -2925,16 +3059,22 @@ registerScanBuildings();
 $('openPlan').click();
 
 
-let reportWidth=window.innerWidth;
-function resizeReport(){
- const report=$('pReport');
- if(report && !$('planner').hidden)report.outerHTML=timeline();
-}
+let reportWidth=window.innerWidth,reportBeforePrintLeft=0;
 window.addEventListener('resize',()=>{
- if(window.innerWidth!==reportWidth){reportWidth=window.innerWidth;resizeReport()}
+ if(window.innerWidth===reportWidth)return;
+ reportWidth=window.innerWidth;
+ if($('pReport')&&!$('planner').hidden&&!window.matchMedia('print').matches)draw();
 });
-window.addEventListener('beforeprint',resizeReport);
-window.addEventListener('afterprint',()=>requestAnimationFrame(resizeReport));
+window.addEventListener('beforeprint',()=>{
+ if(!$('pReport')||$('planner').hidden)return;
+ reportBeforePrintLeft=$('pReport').querySelector('.scrollplan').scrollLeft;
+ $('pReport').outerHTML=timeline(true);
+});
+window.addEventListener('afterprint',()=>requestAnimationFrame(()=>{
+ if(!$('pReport')||$('planner').hidden)return;
+ $('pReport').outerHTML=timeline();
+ $('pReport').querySelector('.scrollplan').scrollLeft=reportBeforePrintLeft;
+}));
 
 </script></body>
 </html>
