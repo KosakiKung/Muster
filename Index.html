@@ -2256,7 +2256,8 @@ function setup(){
  <p id="contractImportStatus" role="status"></p><textarea id="contractPromptFallback" aria-label="คำสั่งนำเข้างวดสำหรับ ChatGPT" readonly hidden></textarea>
  <div id="contractImportReview" aria-live="polite"></div><div id="review"></div><p id="splitSummary" role="status"></p>${plannerInstallments().map(c=>`<details><summary><input data-use="${value(c.n)}" type="checkbox" ${checked.has(c.n)?'checked':''}> ${value(installmentLabel(c.n))} · ${money(c.price)} บาท · ${c.split?money(c.split.labor/100)+' บาทค่าแรง':c.jobs.length+' รายการ'}
  ${c.split?`<button type="button" data-edit-split="${value(c.n)}">แก้ไขงวดย่อย</button>`:`<button type="button" data-edit-contract="${value(c.n)}">แก้ไขงวด</button>`}
- <button type="button" data-add-split="${value(c.n)}" ${cfg()['budget'+c.n]==null||cfg()['budget'+c.n]===''?'disabled':''}>ซอยงวด</button></summary>
+ <button type="button" data-add-split="${value(c.n)}" ${cfg()['budget'+c.n]==null||cfg()['budget'+c.n]===''?'disabled':''}>ซอยงวด</button>
+ <button type="button" class="scan-remove" data-delete-installment="${value(c.n)}" aria-label="ลบ ${value(installmentLabel(c.n))}">ลบงวด</button></summary>
  <p>${c.jobs.map(value).join('<br>')}${c.split?.qty?' · '+value(planQuantityText(c.split.qty)):''}</p><small>${value(c.note)}</small>
  ${c.split?`<small> · แบ่งจาก ${value(installmentLabel(c.split.parent))}</small>`:`<div class="pfields">${field('ค่าแรงต้นทุน '+value(installmentLabel(c.n))+' (100%) บาท','budget'+c.n,'number',cfg(),'budget')}</div><small>รายละเอียดต้นทาง ${p().laborDetails?.[c.n]?.length||0} บรรทัด</small>`}</details>`).join('')}</section><section class="pbox"><h2>ตั้งค่าชุดงวดที่เลือก</h2><div class="pfields">${field('ต้นทุนใช้จริงยกมารวมแรงและเครื่องจักร (บาท)',scopeKey()+'base','number')}${field('ค่าเครื่องจักรที่รวมอยู่ในยอดยกมา (บาท)',scopeKey()+'openingMachine','number')}${field('ค่าแรงงานเพิ่ม–ลดตามงวดที่เลือก (บาท)',scopeKey()+'adjustment','number')}${field('ตัดยอดถึงวันที่',scopeKey()+'cut','date')}${field('วันเบิกงวด',scopeKey()+'claim','date')}${field('วันหยุด (YYYY-MM-DD คั่นด้วยช่องว่าง)','holidays')}</div></section>`}
 function latest(key,d=date){for(const k of Object.keys(p().days).filter(k=>k<=d).sort().reverse()){if(day(k)[key]!==undefined&&day(k)[key]!=='')return day(k)[key]}return ''}
@@ -2714,6 +2715,7 @@ $('planner').addEventListener('click',e=>{
  if(el.id==='copyLaborPrompt')copyLaborPrompt();
  if(el.id==='downloadLaborTemplate')downloadLaborTemplate();
  if(el.id==='copyContractPrompt')copyPlannerPrompt(contractImportPrompt(),$('contractImportStatus'),$('contractPromptFallback'),'คัดลอกแล้ว นำไปวางใน ChatGPT พร้อมแนบเอกสารงวดงาน');
+ if(el.dataset.deleteInstallment!==undefined){deleteInstallment(el.dataset.deleteInstallment);return}
  if(el.dataset.editContract!==undefined)editContract(el.dataset.editContract);
  if(el.dataset.addSplit!==undefined)editInstallmentSplit(el.dataset.addSplit);
  if(el.dataset.editSplit!==undefined){
@@ -2739,6 +2741,67 @@ function commitContract(contract){
  localStorage.setItem(planKey,JSON.stringify(next));
  planStore=next;
  draw();
+}
+function deleteInstallment(id){
+ const building=p();
+ const groups=plannerInstallments().filter(group=>String(group.n)===id||isSplitAncestor(id,group.n));
+ if(!groups.length)return;
+ const removed=new Set(groups.map(group=>String(group.n)));
+ const jobIds=new Set(groups.flatMap(group=>group.jobs.map((_,i)=>group.n+'.'+(i+1))));
+ const progressKeys=[...jobIds].map(job=>'progress'+job);
+
+ let removedShifts=0;
+ const days={...building.days};
+ for(const [date,record] of Object.entries(days)){
+  const progress=progressKeys.filter(key=>Object.hasOwn(record,key));
+  const people={...record.people};
+  let shiftsRemoved=false;
+  for(const [worker,assignment] of Object.entries(people)){
+   const slots=['am','pm'].filter(slot=>jobIds.has(assignment[slot]));
+   if(!slots.length)continue;
+   const remaining={...assignment};
+   for(const slot of slots)delete remaining[slot];
+   if(remaining.am||remaining.pm)people[worker]=remaining;
+   else delete people[worker];
+   removedShifts+=slots.length;
+   shiftsRemoved=true;
+  }
+  if(!shiftsRemoved&&!progress.length)continue;
+  const next={...record};
+  for(const key of progress)delete next[key];
+  if(shiftsRemoved)Object.assign(next,{people,closed:false});
+  days[date]=next;
+ }
+
+ const descendants=groups.filter(group=>String(group.n)!==id);
+ const extra=descendants.length?' รวมงวดย่อย '+descendants.map(group=>group.n).join(', '):'';
+ const shiftNote=removedShifts?' และการจัดคน '+removedShifts+' กะ':'';
+ if(!confirm(`ลบ ${installmentLabel(id)}${extra} ออกจากอาคาร “${building.name}”? ระบบจะลบรายละเอียด งบ และข้อมูลแผนของงวดที่เลือก${shiftNote}`))return;
+
+ const settings={...building.settings},laborDetails={...building.laborDetails};
+ for(const installment of removed){
+  delete settings['use'+installment];
+  delete settings['budget'+installment];
+  delete laborDetails[installment];
+ }
+ for(const job of jobIds){
+  for(const field of ['qty','unit','labor','excludeLabor','excludeReason','start','end','startGaps','rev','revEnd','revGaps']){
+   delete settings[job+field];
+  }
+ }
+ const encoded=new Set([...removed].map(encodeURIComponent));
+ for(const key of Object.keys(settings)){
+  if(key.startsWith('set:')&&key.slice(4).split(':',1)[0].split(',').some(installment=>encoded.has(installment))){
+   delete settings[key];
+  }
+ }
+ const updated={...building,settings,days,laborDetails,
+  contract:building.contract.filter(group=>!removed.has(String(group.n))),
+  splits:splitRecords().filter(split=>!removed.has(split.id))};
+ const planner={...planStore,projects:{...planStore.projects,[projectId]:updated}};
+ if(!commitScanChanges({planner}))return;
+ draw();
+ $('splitSummary').textContent='ลบ '+installmentLabel(id)+(descendants.length?' พร้อมงวดย่อย '+descendants.length+' งวด':'')+' แล้ว';
 }
 function editContract(id){
  const group=p().contract.find(item=>String(item.n)===id);
