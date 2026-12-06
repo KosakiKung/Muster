@@ -234,6 +234,10 @@ button,select,input{font:inherit;color:inherit}
 #planner .budget-link{padding:0 2px;border:0;border-radius:2px;color:#165943;background:transparent;font:inherit;text-decoration:underline dotted;max-width:100%;overflow-wrap:anywhere}
 .calendar .wage-mark{font-size:var(--pay-font);display:block;width:100%;height:1.3em;margin:auto;fill:#9b2927}
 .calendar .daily-pay td{writing-mode:vertical-rl;white-space:nowrap;font-size:var(--pay-font);line-height:1.2;padding:4px 0;text-align:center}
+.calendar .machine-cost td.day{padding:0}
+#planner .machine-day-button{display:block;width:100%;min-height:26px;padding:4px 0;border:0;border-radius:0;background:transparent;color:#165943;font:inherit;writing-mode:inherit}
+#planner .machine-day-button:hover,#planner .machine-day-button:focus-visible{background:#e3f4ed;color:#183c30}
+.machine-editor label{display:grid;gap:4px}
 .wage-dialog label{display:grid;grid-template-columns:1fr 110px;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--ln)}
 .wage-dialog input{width:100%;font:inherit;padding:4px}.wage-dialog button:disabled{opacity:.45}
 @media print{#planner .budget-link{text-decoration:none;color:inherit}.calendar .wage-mark,.calendar .daily-pay td{font-size:min(var(--pay-font),8px)}}
@@ -1762,7 +1766,7 @@ const work=(a,b)=>dates(a,b).filter(d=>!isOff(d));
 const value=(v)=>esc(v??''), money=n=>Number(n).toLocaleString('th-TH',{maximumFractionDigits:2});
 function field(label,key,type='text',obj=cfg(),kind=''){return `<label>${label}<input data-field="${value(key)}" data-cost-kind="${kind}" type="${type}" ${type==='number'?((key.endsWith(':adjustment')?'':'min="0" ')+'step="any"'):''} value="${value(obj[key])}"></label>`}
 function assignments(d){return Object.values(day(d).people||{})}
-function costs(d){const ns=new Set(selected().map(c=>String(c.n)));return assignments(d).reduce((s,a)=>s+['am','pm'].filter(k=>a[k]&&ns.has(a[k].slice(0,a[k].lastIndexOf('.')))&&a.struct).length*a.half,0)}
+function costs(d){const ns=new Set(selected().map(c=>String(c.n)));return assignments(d).reduce((s,a)=>s+['am','pm'].filter(k=>a[k]&&ns.has(a[k].slice(0,a[k].lastIndexOf('.')))&&a.struct).length*Number(a.half||0),0)}
 
 function allocated(n){
  const contract=p().contract.find(c=>String(c.n)===String(n));
@@ -2504,6 +2508,59 @@ function reportControls(){
    <output data-report-output="${key}">${size} px</output></label>`).join('')}
  </div></details>`;
 }
+function commitPlanDay(d,record){
+ const building=p(),days={...building.days,[d]:record};
+ return commitScanChanges({planner:{...planStore,projects:{...planStore.projects,[projectId]:{...building,days}}}});
+}
+function saveMachineCost(d,amount){
+ const record=day(d);
+ const before=record.machine,hasAmount=before!=null&&before!=='';
+ if(amount===''?!hasAmount:hasAmount&&Number(before)===Number(amount))return true;
+ const next={...record,closed:false};
+ if(amount==='')delete next.machine;
+ else next.machine=amount;
+ return commitPlanDay(d,next);
+}
+function editMachineCost(d){
+ const dialog=document.createElement('dialog');
+ dialog.className='crew-dialog machine-editor';
+ dialog.setAttribute('aria-labelledby','machine-title');
+ dialog.innerHTML=`<form><h2 id="machine-title">ค่าเครื่องจักรต่อวัน</h2>
+  <p>วันที่ ${thDate(dispOf(d))}</p>
+  <label>จำนวนเงิน (บาท) <input name="amount" type="number" inputmode="decimal" min="0" step="any" value="${value(day(d).machine)}"></label>
+  <p class="key">เว้นว่างเพื่อล้างยอดของวันนี้</p>
+  <footer><button type="button" data-cancel-machine>ยกเลิก</button><button type="submit" class="crew-save">บันทึกค่าเครื่องจักร</button></footer></form>`;
+ document.body.append(dialog);
+ const form=dialog.querySelector('form'),amount=form.elements.amount;
+ form.onsubmit=e=>{
+  e.preventDefault();
+  if(!form.reportValidity()||!saveMachineCost(d,amount.value))return;
+  dialog.close();
+  draw();
+ };
+ dialog.querySelector('[data-cancel-machine]').onclick=()=>dialog.close();
+ dialog.onclose=()=>{
+  dialog.remove();
+  $('planner').querySelector(`[data-machine-day="${d}"]`)?.focus({preventScroll:true});
+ };
+ dialog.showModal();
+ amount.focus();amount.select();
+}
+function reportDayCosts(ds,jobs,dailyJobs){
+ let accumulatedLabor=0,accumulatedMachine=0;
+ const daily=new Map();
+ for(const d of ds){
+  if(d>date)break;
+  const record=day(d),sums=dailyJobs.get(d);
+  const labor=costs(d),machine=Number(record.machine||0);
+  accumulatedLabor+=labor;accumulatedMachine+=machine;
+  daily.set(d,{
+   totalLabor:jobs.reduce((sum,job)=>sum+(sums.get(job.id)||0),0),
+   labor,machine,accumulatedLabor,accumulatedMachine
+  });
+ }
+ return daily;
+}
 function reportLaborPercent(actual,budget){
  if(!(budget>0))return '—';
  return money(actual/budget*100)+'%';
@@ -2570,13 +2627,24 @@ function timeline(printing=false){
   return `<tr class="report-group">${heading}</tr>`+js.filter(job=>job.n===group.n).map(job=>
    `<tr data-job="${value(job.id)}">${jobMeta(job,group)}${jobCells(job)}</tr>`).join('');
  }).join('');
- const dailyRows=['ค่าแรงรวมทุกประเภทต่อวัน (งวดที่เลือก)','ค่าแรงโครงสร้างต่อวัน','ค่าเครื่องจักรต่อวัน','ค่าแรงสะสมในช่วงที่แสดง','เครื่องจักรสะสมในช่วงที่แสดง'].map((label,i)=>
-  `<tr class="daily-pay"><th colspan="${metaSpan}" ${leftAttrs(0)}>${label}</th>${cells(d=>{
-   if(d>date||!p().days[d])return '';
-   if(i===0)return money(js.reduce((sum,job)=>sum+(dailyJobs.get(d).get(job.id)||0),0));
-   if(i===1)return money(costs(d));
-   if(i===2)return money(day(d).machine||0);
-   return money(Object.keys(p().days).filter(k=>k>=first&&k<=d).reduce((sum,k)=>sum+(i===3?costs(k):Number(day(k).machine||0)),0));
+ const daily=reportDayCosts(ds,js,dailyJobs);
+ const costRows=[
+  ['totalLabor','ค่าแรงรวมทุกประเภทต่อวัน (งวดที่เลือก)'],
+  ['labor','ค่าแรงโครงสร้างต่อวัน'],
+  ['machine','ค่าเครื่องจักรต่อวัน'],
+  ['accumulatedLabor','ค่าแรงสะสมในช่วงที่แสดง'],
+  ['accumulatedMachine','เครื่องจักรสะสมในช่วงที่แสดง']
+ ];
+ const dailyRows=costRows.map(([key,label])=>
+  `<tr class="daily-pay ${key==='machine'?'machine-cost':''}" data-report-cost="${key}"><th colspan="${metaSpan}" ${leftAttrs(0)}>${label}</th>${cells(d=>{
+   const totals=daily.get(d);
+   if(key==='machine'&&!printing){
+    const entered=day(d).machine;
+    const amount=totals&&entered!=null&&entered!==''?money(totals.machine):'+';
+    return `<button type="button" class="machine-day-button" data-machine-day="${d}" aria-label="แก้ไขค่าเครื่องจักร วันที่ ${thDate(dispOf(d))}">${amount}</button>`;
+   }
+   if(!totals||(!key.startsWith('accumulated')&&!p().days[d]))return '';
+   return money(totals[key]);
   })}</tr>`).join('');
  const sizes=reportLayout().map(({key,size})=>`--report-${key}:${size}px`).join(';');
  const monthHead=[...new Set(ds.map(d=>d.slice(0,7)))].map(m=>`<th colspan="${ds.filter(d=>d.startsWith(m)).length}">${MON[Number(m.slice(5))-1]} ${Number(m.slice(0,4))+543}</th>`).join('');
@@ -2638,14 +2706,23 @@ $('planner').addEventListener('change',e=>{
   const s=scoped(),part=Number(k.endsWith(':openingMachine')?el.value:s.openingMachine||0),total=Number(k.endsWith(':base')?el.value:s.base||0);
   if(part>total){alert('ค่าเครื่องจักรยกมาต้องไม่เกินยอดยกมารวม');draw();return}
  }
+ if(k==='machine'){
+  if(!el.reportValidity())return;
+  if(saveMachineCost(date,el.value))draw();
+  return;
+ }
  const isProgress=k&&/^progress.*\.\d+$/.test(k);
  if(k){if(!el.checkValidity()){el.reportValidity();return}if(isProgress&&+el.value>100){alert('ความก้าวหน้าอยู่ระหว่าง 0–100%');draw();return}
- const obj=k==='machine'||isProgress?editDay():cfg();obj[k]=el.value;if(k==='machine')editDay().closed=false;redraw();return}
+ const obj=isProgress?editDay():cfg();obj[k]=el.value;redraw();return}
  if(el.dataset.use)setInstallmentSelected(el.dataset.use,el.checked);
  else if(el.dataset.person){const id=el.dataset.person,slot=el.dataset.slot,key=site+'|'+id,record=editDay(),pay=rateOn(id,date,site),st=G[id]==='st'||GS[G[id]]==='โครงสร้าง';
  if(st&&pay==null&&el.value){alert('กรอกค่าแรงในหน้าสแกนก่อนจัดคนโครงสร้าง');draw();return}
  if(el.value&&assignmentInOtherBuilding(id,date,slot)){alert('ช่วงเวลานี้จัดคนลงอาคารอื่นแล้ว');draw();return}
- const people=record.people??={},a=people[key]??={};a.struct=st;a.half=(pay||0)/2;if(slot==='full')a.am=a.pm=el.value;else a[slot]=el.value;record.closed=false
+ const people=record.people??={},a=people[key]??={};
+ if(el.value){a.struct=st;a.half=(pay||0)/2}
+ if(slot==='full')a.am=a.pm=el.value;else a[slot]=el.value;
+ if(!a.am&&!a.pm)delete people[key];
+ record.closed=false
  }else if(el.id==='closed')editDay().closed=el.checked;
  else if(el.id==='projectPick')projectId=el.value;
  else if(el.id==='pDate'&&el.value){date=el.value;month=date.slice(0,7)}
@@ -2738,15 +2815,14 @@ function saveCrew(){
   if(a.am||a.pm)people[entry]=a;else delete people[entry];
   changed=true;
  }
+ if(changed&&!commitPlanDay(d,{...record,people,closed:false}))return;
  dialog.close();
- if(changed){
-  p().days[d]={...record,people,closed:false};
-  const left=document.querySelector('.scrollplan').scrollLeft;
-  redraw();document.querySelector('.scrollplan').scrollLeft=left;
- }
+ if(changed)draw();
 }
 
 $('planner').addEventListener('click',e=>{
+ const machine=e.target.closest('[data-machine-day]');
+ if(machine){editMachineCost(machine.dataset.machineDay);return}
  if(e.target.closest('[data-copy-crew]'))return;
  const cell=hitDay(e.target);
  if(mode==='crew'&&cell)openCellEditor(cell.closest('tr').dataset.job,cell.dataset.d)
