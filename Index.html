@@ -231,6 +231,14 @@ button,select,input{font:inherit;color:inherit}
  .scrollplan{max-width:none}
  #pReport .calendar .date-col{width:auto}
 }
+#planner .report-task-value{padding:1px 2px;border:0;border-radius:2px;max-width:100%;background:transparent;color:inherit;font:inherit;text-decoration:underline dotted;text-underline-offset:2px;overflow-wrap:anywhere}
+.report-task-editor label{display:grid;gap:3px;margin:7px 0}
+.report-cost-controls{margin-top:8px}
+.report-task-editor input,.report-task-editor select{width:100%;min-width:0;font:inherit}
+.worker-summary th[scope="row"] small{display:block;font-weight:400}
+.worker-summary{min-width:580px}
+.calendar .claim-day{box-shadow:inset 2px 0 #8165ac;background:#eee6fb;font-weight:700}
+.calendar .claim-day small{display:block;font-size:8px}
 #planner .budget-link{padding:0 2px;border:0;border-radius:2px;color:#165943;background:transparent;font:inherit;text-decoration:underline dotted;max-width:100%;overflow-wrap:anywhere}
 .calendar .wage-mark{font-size:var(--pay-font);display:block;width:100%;height:1.3em;margin:auto;fill:#9b2927}
 .calendar .daily-pay td{writing-mode:vertical-rl;white-space:nowrap;font-size:var(--pay-font);line-height:1.2;padding:4px 0;text-align:center}
@@ -316,6 +324,8 @@ button,select,input{font:inherit;color:inherit}
 .excluded-cost,.wage-dialog .wage-reason{color:#ac2328}
 .calendar .excluded-cost{display:block;font-weight:600;overflow-wrap:anywhere}
 .crew-row{grid-template-columns:minmax(0,1fr) repeat(3,auto)}
+.crew-dialog .crew-clear{margin-right:auto;color:var(--ms)}
+.crew-dialog:has(.crew-clear) footer{flex-wrap:wrap}
 .calendar.crew-mode tr[data-job] .day{position:relative}
 .crew-fill-handle{position:absolute;right:0;bottom:0;width:min(14px,100%);height:14px;cursor:ew-resize;touch-action:none;user-select:none;z-index:1}
 .calendar tr[data-job] .crew-copy-range{background:var(--okb);box-shadow:inset 0 0 0 1px var(--ok)}
@@ -1772,13 +1782,6 @@ function allocated(n){
  const contract=p().contract.find(c=>String(c.n)===String(n));
  return contract.jobs.reduce((sum,_,i)=>sum+Math.round(Number(cfg()[n+'.'+(i+1)+'labor']||0)*100),0)/100;
 }
-function allocationFields(j){
- const budget=Number(cfg()['budget'+j.n]||0),used=allocated(j.n);
- const help=budget>0?`${value(installmentLabel(j.n))} · ต้นทุน ${money(budget)} บาท · คงเหลือจัดสรร ${money(budget-used)} บาท`:`กรอกค่าแรง ${value(installmentLabel(j.n))} (100%) ก่อนจัดสรร`;
- const disabled=budget<=0?'disabled':'',amount=cfg()[j.id+'labor'];
- return `<label>ค่าแรงที่จัดสรร (บาท)<input type="number" step="0.01" min="0" data-field="${value(j.id)}labor" value="${value(amount)}" ${disabled}></label>
- <label>หรือ % ของค่าแรงงวด<input type="number" min="0" max="100" step="any" data-share="${value(j.id)}" value="${budget&&amount!==undefined&&amount!==''?Number((100*amount/budget).toFixed(4)):''}" ${disabled}></label><small>${help}</small>`;
-}
 function summaryCosts(f){
  const baht=n=>n==null?'—':Number(n).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
  const row=(label,amount,cls='',pct=false)=>`<tr class="${cls}"><th>${label}</th><td>${pct?'%':'THB'}</td><td>${baht(amount)}</td></tr>`;
@@ -1794,21 +1797,25 @@ function summaryCosts(f){
 function forecast(d){
  const set=scoped(),cut=set.cut,base=Number(set.base||0),claim=set.claim;
  const recent=[];for(let k=d;recent.length<10;k=shift(k,-1))if(!isOff(k))recent.push(k);
- const daily=k=>costs(k)+Number(day(k).machine||0);
  const confirmed=recent.filter(k=>day(k).closed);
- const avg=confirmed.length===10?recent.reduce((s,k)=>s+daily(k),0)/10:null;
+ const avgLabor=confirmed.length===10?recent.reduce((s,k)=>s+costs(k),0)/10:null;
+ const avgMachine=confirmed.length===10?recent.reduce((s,k)=>s+Number(day(k).machine||0),0)/10:null;
+ const avg=avgLabor===null?null:avgLabor+avgMachine;
  const afterCut=Object.keys(p().days).filter(k=>k<=d&&(!cut||k>cut));
  const known=!cut||d>=cut,openingMachine=Number(set.openingMachine||0);
  const labor=known?base-openingMachine+afterCut.reduce((s,k)=>s+costs(k),0):null;
  const machine=known?openingMachine+afterCut.reduce((s,k)=>s+Number(day(k).machine||0),0):null;
  const actual=known?labor+machine:null;
  const remaining=claim?work(shift(d,1),claim).length:0;
- const estimate=claim&&claim>=d&&(!cut||cut<=d)&&(avg!==null||!remaining)?actual+avg*remaining:null;
+ const canEstimate=claim&&claim>=d&&known&&(avg!==null||!remaining);
+ const laborEstimate=canEstimate?labor+(avgLabor||0)*remaining:null;
+ const machineEstimate=canEstimate?machine+(avgMachine||0)*remaining:null;
+ const estimate=canEstimate?laborEstimate+machineEstimate:null;
  const adjustment=Number(set.adjustment||0);
  const fullBudget=adjustment+selected().reduce((s,c)=>s+Number(cfg()['budget'+c.n]||0),0);
  const excluded=jobs().reduce((sum,{id})=>sum+(cfg()[id+'excludeLabor']?Math.round(Number(cfg()[id+'labor']||0)*100):0),0)/100;
  const budget=(Math.round(fullBudget*100)-Math.round(excluded*100))/100;
- return {actual,labor,machine,adjustment,avg,remaining,estimate,fullBudget,excluded,budget,count:confirmed.length}
+ return {actual,labor,machine,adjustment,avg,avgLabor,remaining,estimate,laborEstimate,machineEstimate,fullBudget,excluded,budget,count:confirmed.length}
 }
 const asCents=amount=>Math.round(Number(amount||0)*100);
 function withSplitSettings(settings,split){
@@ -2336,11 +2343,65 @@ function setup(){
  <p>${c.jobs.map(value).join('<br>')}${c.split?.qty?' · '+value(planQuantityText(c.split.qty)):''}</p><small>${value(c.note)}</small>
  ${c.split?`<small> · แบ่งจาก ${value(installmentLabel(c.split.parent))}</small>`:`<div class="pfields">${field('ค่าแรงต้นทุน '+value(installmentLabel(c.n))+' (100%) บาท','budget'+c.n,'number',cfg(),'budget')}</div><small>รายละเอียดต้นทาง ${p().laborDetails?.[c.n]?.length||0} บรรทัด</small>`}</details>`).join('')}</section><section class="pbox"><h2>ตั้งค่าชุดงวดที่เลือก</h2><div class="pfields">${field('ต้นทุนใช้จริงยกมารวมแรงและเครื่องจักร (บาท)',scopeKey()+'base','number')}${field('ค่าเครื่องจักรที่รวมอยู่ในยอดยกมา (บาท)',scopeKey()+'openingMachine','number')}${field('ค่าแรงงานเพิ่ม–ลดตามงวดที่เลือก (บาท)',scopeKey()+'adjustment','number')}${field('ตัดยอดถึงวันที่',scopeKey()+'cut','date')}${field('วันเบิกงวด',scopeKey()+'claim','date')}${field('วันหยุด (YYYY-MM-DD คั่นด้วยช่องว่าง)','holidays')}</div></section>`}
 function latest(key,d=date){for(const k of Object.keys(p().days).filter(k=>k<=d).sort().reverse()){if(day(k)[key]!==undefined&&day(k)[key]!=='')return day(k)[key]}return ''}
-function taskFields(){return jobs().map(j=>`<article><b>${value(j.id)} ${value(j.name)}</b><div class="pfields">${j.split?`<span>${value(planQuantityText(j.split.qty)||'—')} · ค่าแรงต้นทุน ${money(j.split.labor/100)} บาท · ยอดเบิก ${money(j.split.claim/100)} บาท${j.split.note?' · '+value(j.split.note):''}</span>`:`${field('ปริมาณงาน',j.id+'qty','number')}${field('หน่วย',j.id+'unit')}${allocationFields(j)}`}${['start','end','rev','revEnd'].map((k,i)=>field(['เริ่มแผน','จบแผน','เริ่มแผนปรับ','จบแผนปรับ'][i],j.id+k,'date')).join('')}${field('ความก้าวหน้าจริง (%)','progress'+j.id,'number',{['progress'+j.id]:latest('progress'+j.id)})}</div></article>`).join('')||'เลือกงวดจากทะเบียนก่อน'}
+let workerSummaryMonth='',workerSummarySearch='';
+function workerActivity(ym){
+ const scanDays=DAYS[site]||{},roster=R[site]||{};
+ const workers=new Map(),jobNames=new Map();
+ for(const group of plannerInstallments()){
+  group.jobs.forEach((name,i)=>jobNames.set(group.n+'.'+(i+1),name));
+ }
+ const ensure=(id,d)=>{
+  if(!workers.has(id))workers.set(id,{id,first:d,scans:0,late:0,missing:0,jobs:new Map()});
+  const person=workers.get(id);
+  if(d<person.first)person.first=d;
+  return person;
+ };
+ const matches=d=>d.startsWith(ym);
+ const reportedDays=Object.keys(scanDays).filter(matches).sort();
+ for(const [d,records] of Object.entries(scanDays)){
+  for(const [id,times] of Object.entries(records)){
+   const person=ensure(id,d);
+   if(!matches(d))continue;
+   const result=analyse({id,name:roster[id]?.n||id,t:times});
+   person.scans++;
+   if(result.fl.some(([kind,label])=>kind==='wn'&&(label.startsWith('สายเช้า')||label.includes('(หลังเวลา)'))))person.late++;
+  }
+ }
+ for(const [d,record] of Object.entries(p().days)){
+  for(const [entry,assignment] of Object.entries(record.people||{})){
+   const ids=new Set([assignment.am,assignment.pm].filter(Boolean));
+   if(!ids.size)continue;
+   const person=ensure(workerFromEntry(entry),d);
+   if(!matches(d))continue;
+   for(const job of ids){
+    if(!person.jobs.has(job))person.jobs.set(job,new Set());
+    person.jobs.get(job).add(d);
+   }
+  }
+ }
+ return [...workers.values()].filter(person=>person.scans||person.jobs.size||reportedDays.some(d=>d>=person.first)).map(person=>({
+  ...person,name:roster[person.id]?.n||person.id,
+  missing:reportedDays.filter(d=>d>=person.first&&!Object.hasOwn(scanDays[d],person.id)).length,
+  jobs:[...person.jobs].map(([id,days])=>({id,name:jobNames.get(id)||id,count:days.size})),
+  days:new Set([...person.jobs.values()].flatMap(days=>[...days])).size
+ })).sort((a,b)=>a.name.localeCompare(b.name,'th'));
+}
+function workerSummaryRows(){
+ const q=workerSummarySearch.trim().toLocaleLowerCase();
+ return workerActivity(workerSummaryMonth||date.slice(0,7)).filter(person=>!q||`${person.name} ${person.id}`.toLocaleLowerCase().includes(q))
+  .map(person=>`<tr><th scope="row">${value(person.name)} <small>${value(person.id)}</small></th>
+   <td>${person.scans}</td><td>${person.late}</td><td>${person.missing}</td><td>${person.days}</td>
+   <td>${person.jobs.length?person.jobs.map(job=>`<div>${value(job.id)} ${value(job.name)} <b>${job.count} วัน</b></div>`).join(''):'—'}</td></tr>`).join('')||
+   '<tr><td colspan="6">ไม่มีข้อมูลในช่วงที่เลือก</td></tr>';
+}
 function workers(){
- const roster=DAYS[site]?.[date]||{},opts=jobs(),saved=day().people||{};
- const groups={};for(const id of Object.keys(roster)){const cat=G[id]||'';(groups[cat]??=[]).push(id)}
- return `<section class="pbox"><h2>จัดคนลงงาน</h2><button id="repeatCrew">ใช้การจัดคนเหมือนเมื่อวาน</button> <span>อาคารสแกน · ${value(p().name)}</span>${Object.keys(roster).length?'':'<p>ยังไม่มีรายชื่อของวันนี้ เลือกวันที่มีข้อมูล หรือเปิดหน้าตรวจสแกนหน้าเพื่อนำเข้า</p>'}${Object.entries(groups).map(([cat,ids])=>`<h3>${value(GS[cat]||'ยังไม่ระบุประเภท')}</h3>${ids.map(id=>{const a=saved[site+'|'+id]||{};return `<article><b>${value(R[site]?.[id]?.n||id)}</b> · ${value(id)}<div class="pfields">${['full','am','pm'].map((k,i)=>`<label>${['เต็มวัน','เช้า','บ่าย'][i]}<select data-person="${value(id)}" data-slot="${k}"><option value="">เลือกงาน</option>${opts.map(j=>`<option value="${value(j.id)}" ${(k==='full'?(a.am===a.pm&&a.am===j.id):a[k]===j.id)?'selected':''}>${value(j.id)} ${value(j.name)}</option>`).join('')}</select></label>`).join('')}</div></article>`}).join('')}`).join('')}<div class="pfields">${field('ค่าเครื่องจักรของหลังนี้วันนี้ (บาท)','machine','number',day())}<label><input type="checkbox" id="closed" ${day().closed?'checked':''}>ยืนยันค่าใช้จ่ายของวันนี้แล้ว</label></div></section>`
+ return `<section class="pbox"><h2>สรุปคนงาน</h2><div class="tools">
+  <label>เดือน <input id="workerSummaryMonth" type="month" value="${workerSummaryMonth||date.slice(0,7)}"></label>
+  <input type="search" id="workerSummarySearch" aria-label="ค้นหาคนงาน" placeholder="ชื่อหรือรหัสคนงาน" value="${value(workerSummarySearch)}">
+ </div>
+ <p class="key">ขาด / ไม่พบสแกน นับเฉพาะวันที่อาคารมีไฟล์สแกน ตั้งแต่วันแรกที่พบข้อมูลของคนงาน งานเดียวกันที่ทำทั้งเช้าและบ่ายนับเป็น 1 วัน</p>
+ <div class="wrapx"><table class="ht worker-summary"><thead><tr><th>คนงาน</th><th>มาสแกน</th><th>มาสาย</th><th>ขาด / ไม่พบสแกน</th><th>วันลงงาน</th><th>งานที่ทำ</th></tr></thead>
+ <tbody id="workerSummaryRows">${workerSummaryRows()}</tbody></table></div></section>`;
 }
 function scheduled(settings,id,layer,d){
  const end=layer==='start'?'end':'revEnd';
@@ -2359,10 +2420,11 @@ function paintPlan(id,layer,a,b,remove){
 }
 
 
-function budgetJobRow(n,name,i){
+function budgetJobRow(n,name,i,showShare){
  const id=n+'.'+(i+1),settings=cfg();
  return `<div class="wage-job">
   <label>${value(id)} ${value(name)}<input data-job-pay="${value(id)}" type="number" step=".01" min="0" value="${value(settings[id+'labor'])}"></label>
+  ${showShare?'<label>สัดส่วนค่าแรงงวด (%) <input type="number" min="0" max="100" step="any" data-job-share></label>':''}
   <label class="wage-exclude"><input type="checkbox" ${settings[id+'excludeLabor']?'checked':''}>ยังไม่นับต้นทุน</label>
   <label class="wage-reason" ${settings[id+'excludeLabor']?'':'hidden'}>เหตุผล<input type="text" value="${value(settings[id+'excludeReason'])}" placeholder="เช่น ยังไม่อนุมัติ"></label>
  </div>`;
@@ -2372,16 +2434,26 @@ function editWageBudget(n,focusJob){
  const g=plannerInstallments().find(c=>String(c.n)===String(n)),dialog=document.createElement('dialog');
  if(!g)return;
  dialog.className='crew-dialog wage-dialog';
- dialog.innerHTML=`<form><h2>จัดสรรค่าแรง ${value(installmentLabel(n))}</h2><label>ค่าแรงต้นทุนงวด 100% (บาท)<input name="budget" type="number" step=".01" min="0" required value="${value(cfg()['budget'+n])}"></label><div class="crew-list">${g.jobs.map((name,i)=>budgetJobRow(n,name,i)).join('')}</div><p role="status"></p><footer><button type="button">ยกเลิก</button><button class="crew-save">บันทึกงบและการจัดสรร</button></footer></form>`;
+ dialog.innerHTML=`<form><h2>จัดสรรค่าแรง ${value(installmentLabel(n))}</h2><label>ค่าแรงต้นทุนงวด 100% (บาท)<input name="budget" type="number" step=".01" min="0" required value="${value(cfg()['budget'+n])}"></label><div class="crew-list">${g.jobs.map((name,i)=>budgetJobRow(n,name,i,!g.split)).join('')}</div><p role="status"></p><footer><button type="button">ยกเลิก</button><button class="crew-save">บันทึกงบและการจัดสรร</button></footer></form>`;
  document.body.append(dialog);
  const form=dialog.querySelector('form'),budget=form.elements.budget,inputs=[...dialog.querySelectorAll('[data-job-pay]')];
  if(g.split){budget.readOnly=true;inputs.forEach(input=>input.readOnly=true)}
  const rows=inputs.map(input=>{
   const row=input.closest('.wage-job');
-  return {input,check:row.querySelector('[type=checkbox]'),reason:row.querySelector('.wage-reason input')};
+  return {input,share:row.querySelector('[data-job-share]'),check:row.querySelector('[type=checkbox]'),reason:row.querySelector('.wage-reason input')};
  });
- function balance(){
-  const limit=Math.round(Number(budget.value)*100),used=inputs.reduce((s,el)=>s+Math.round(Number(el.value)*100),0);
+ function balance(e){
+  const amount=Number(budget.value);
+  const selectedShare=rows.find(row=>row.share===e?.target);
+  if(selectedShare?.share.checkValidity()){
+   selectedShare.input.value=selectedShare.share.value===''?'':(asCents(amount*Number(selectedShare.share.value)/100)/100).toFixed(2);
+  }
+  for(const row of rows){
+   if(!row.share)continue;
+   row.share.disabled=!(amount>0);
+   if(row!==selectedShare)row.share.value=amount>0&&row.input.value!==''?Number((100*Number(row.input.value)/amount).toFixed(4)):'';
+  }
+  const limit=asCents(amount),used=inputs.reduce((s,el)=>s+asCents(el.value),0);
   dialog.querySelector('[role=status]').textContent=`จัดสรรแล้ว ${money(used/100)} บาท · ${used>limit?'เกินงบ':'คงเหลือ'} ${money(Math.abs(limit-used)/100)} บาท`;
   let excluded=0;
   for(const {input,check,reason} of rows){
@@ -2394,7 +2466,7 @@ function editWageBudget(n,focusJob){
   dialog.querySelector('.crew-save').disabled=!valid;
   return valid;
  }
- form.oninput=balance;form.onsubmit=e=>{e.preventDefault();if(!balance()||!form.reportValidity())return;
+ form.oninput=balance;form.onsubmit=e=>{e.preventDefault();if(!form.reportValidity()||!balance())return;
   cfg()['budget'+n]=budget.value;
   for(const {input,check,reason} of rows){
    const id=input.dataset.jobPay;
@@ -2561,6 +2633,112 @@ function reportDayCosts(ds,jobs,dailyJobs){
  }
  return daily;
 }
+function reportQuantity(job,settings){
+ const id=job.id,override=job.split&&settings[id+'qtyOverride'];
+ const qty=override?override.quantity:settings[id+'qty'];
+ const unit=override?override.unit:settings[id+'unit'];
+ return `${planQuantityText(qty)} ${unit??''}`.trim();
+}
+function taskQuantityOptions(job){
+ const rows=splitSourceRows(String(job.n)).filter(row=>row.installment_quantity>0&&row.unit);
+ const heading=laborTaskName(job.name);
+ const matches=job.split?rows:rows.filter(row=>[row.name,row.group,typeof row.group==='string'?row.group.split(' / ').at(-1):null].some(label=>{
+  if(!label)return false;
+  if(/^(?:หมวด)?งานเตรียมการ$/.test(job.name.trim())&&/^(?:หมวด)?งานเตรียมการ$/.test(label.trim()))return true;
+  const withoutCode=String(label).replace(/^(?:งวด\s*(?:ที่\s*)?\d+(?:\.\d+)*\s+)?\d+(?:\.\d+)+\s*[·:–-]?\s+/,'');
+  return laborTaskName(label)===heading||laborTaskName(withoutCode)===heading;
+ }));
+ const totals=new Map();
+ for(const row of matches)totals.set(row.unit,(totals.get(row.unit)||0)+row.limit);
+ return [
+  ...[...totals].map(([unit,quantity])=>({label:'รวมรายการของงาน · '+quantityText(quantity)+' '+unit,quantity,unit})),
+  ...rows.map(row=>({label:row.name+' · '+quantityText(row.limit)+' '+row.unit,quantity:row.limit,unit:row.unit}))
+ ];
+}
+const reportPlanFields=[['start','เริ่มแผนเดิม'],['end','จบแผนเดิม'],['rev','เริ่มแผนปรับ'],['revEnd','จบแผนปรับ']];
+function editReportTask(id,section){
+ const job=jobs().find(job=>job.id===id);
+ if(!job)return;
+ const settings=cfg(),reportDate=date;
+ const progressKey='progress'+id,isQuantity=section==='quantity';
+ const title={quantity:'ปริมาณงาน',schedule:'วันที่วางแผน',progress:'ความก้าวหน้าจริง (%)'}[section];
+ const options=isQuantity?taskQuantityOptions(job):[];
+ const override=job.split&&settings[id+'qtyOverride'];
+ const currentQty=job.split?override?.quantity:settings[id+'qty'];
+ const currentUnit=job.split?override?.unit:settings[id+'unit'];
+ const dialog=document.createElement('dialog');
+ dialog.className='crew-dialog report-task-editor';
+ dialog.setAttribute('aria-labelledby','report-task-title');
+ const units=[...new Set(['ตร.ม.','ม.','ลบ.ม.','คิว','บาน','ชุด','เหมา',...options.map(option=>option.unit)])];
+ const controls={
+  quantity:()=>`<label>เลือกปริมาณจากข้อมูลต้นทาง
+   <select name="preset"><option value="">กรอกเอง</option>
+   ${job.split?`<option value="split" ${override?'':'selected'}>ตามงวดที่ซอย · ${value(planQuantityText(job.split.qty)||'—')}</option>`:''}
+   ${options.map((option,i)=>`<option value="${i}">${value(option.label)}</option>`).join('')}</select></label>
+   <label>ปริมาณ <input name="quantity" type="number" inputmode="decimal" min="0" step="any" value="${value(currentQty)}"></label>
+   <label>หน่วย <input name="unit" list="report-quantity-units" value="${value(currentUnit)}"></label>
+   <datalist id="report-quantity-units">${units.map(unit=>`<option value="${value(unit)}"></option>`).join('')}</datalist>`,
+  schedule:()=>reportPlanFields.map(([field,label])=>`<label>${label}<input name="${field}" type="date" value="${value(settings[id+field])}"></label>`).join(''),
+  progress:()=>`<p class="key">วันที่ ${thDate(dispOf(reportDate))}</p><label>ความก้าวหน้า (%)
+   <input name="progress" type="number" inputmode="decimal" min="0" max="100" step="any" value="${value(latest(progressKey,reportDate))}"></label>`
+ };
+ dialog.innerHTML=`<form><h2 id="report-task-title">${title}</h2><p>${value(id)} ${value(job.name)}</p>
+  ${controls[section]()}<p role="status"></p>
+  <footer><button type="button" data-close-task>ยกเลิก</button><button class="crew-save">บันทึก</button></footer></form>`;
+ document.body.append(dialog);
+ const form=dialog.querySelector('form'),fields=form.elements;
+ if(isQuantity){
+  const updateDisabled=()=>{fields.quantity.disabled=fields.unit.disabled=fields.preset.value==='split'};
+  fields.preset.onchange=()=>{
+   const option=fields.preset.value!==''?options[fields.preset.value]:null;
+   if(option){fields.quantity.value=option.quantity;fields.unit.value=option.unit}
+   updateDisabled();
+  };
+  for(const input of [fields.quantity,fields.unit])input.oninput=()=>{fields.preset.value=''};
+  updateDisabled();
+ }
+ form.onsubmit=e=>{
+  e.preventDefault();
+  if(!form.reportValidity())return;
+  if(section==='progress'){
+   const record={...day(reportDate)};
+   if(fields.progress.value==='')delete record[progressKey];else record[progressKey]=fields.progress.value;
+   if(!commitPlanDay(reportDate,record))return;
+  }else{
+   const next={...settings};
+   if(isQuantity){
+    const quantity=fields.quantity.value,unit=fields.unit.value.trim();
+    if(job.split){
+     if(fields.preset.value==='split')delete next[id+'qtyOverride'];
+     else next[id+'qtyOverride']={quantity,unit};
+    }else{
+     next[id+'qty']=quantity;next[id+'unit']=unit;
+    }
+   }else{
+    for(const [start,end] of [['start','end'],['rev','revEnd']]){
+     const a=fields[start].value,b=fields[end].value;
+     if((a||b)&&(!a||!b||a>b)){
+      form.querySelector('[role=status]').textContent='กรุณากรอกวันเริ่มและวันจบให้ครบ และให้วันจบอยู่หลังวันเริ่มหรือวันเดียวกัน';
+      return;
+     }
+     next[id+start]=a;next[id+end]=b;
+     next[id+start+'Gaps']=(next[id+start+'Gaps']||[]).filter(d=>a<=d&&d<=b);
+    }
+   }
+   const planner={...planStore,projects:{...planStore.projects,[projectId]:{...p(),settings:next}}};
+   if(!commitScanChanges({planner}))return;
+  }
+  dialog.close();
+  draw();
+ };
+ dialog.querySelector('[data-close-task]').onclick=()=>dialog.close();
+ dialog.onclose=()=>{
+  dialog.remove();
+  $('planner').querySelector(`[data-report-task="${section}"][data-job-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});
+ };
+ dialog.showModal();
+}
+
 function reportLaborPercent(actual,budget){
  if(!(budget>0))return '—';
  return money(actual/budget*100)+'%';
@@ -2587,7 +2765,7 @@ function timeline(printing=false){
   }
   dailyJobs.set(d,sums);
  }
- const cells=fn=>ds.map(d=>`<td data-date="${d}" class="day ${isOff(d)?'offday':''} ${d===c.claim?'due':''}">${fn(d)}</td>`).join('');
+ const cells=(fn,heading=false)=>ds.map(d=>`<td data-date="${d}" class="day ${isOff(d)?'offday':''} ${d===c.claim?'due'+(heading?' claim-day':''):''}">${fn(d)}</td>`).join('');
  const leftAttrs=index=>index>=5?
   `class="report-frozen report-frozen-metric" style="--report-metric-index:${index-5}"`:
   `class="report-frozen report-frozen-${index}"`;
@@ -2597,14 +2775,17 @@ function timeline(printing=false){
   const id=job.id;
   const name=`${value(id)} ${value(job.name)}${c[id+'excludeLabor']?`<span class="excluded-cost">ยังไม่นับต้นทุน${c[id+'excludeReason']?' · '+value(c[id+'excludeReason']):''}</span>`:''}`;
   const budget=`<button class="budget-link" aria-label="จัดสรรค่าแรงงาน ${value(id)}" data-wage-budget="${value(group.n)}" data-focus-job="${value(id)}">${c[id+'labor']?money(c[id+'labor']):'—'}</button>`;
-  const qty=`${value(planQuantityText(c[id+'qty']))} ${value(c[id+'unit'])}`.trim();
-  const count=work(c[id+'start'],c[id+'end']).filter(d=>scheduled(c,id,'start',d)).length;
-  const progress=value(latest('progress'+id)||'—');
+  const taskValue=(section,label,text)=>printing?text:`<button type="button" class="report-task-value" data-report-task="${section}"
+   data-job-id="${value(id)}" aria-label="${label} งาน ${value(id)}">${text===''?'—':text}</button>`;
+  const qty=taskValue('quantity','แก้ไขปริมาณ',value(reportQuantity(job,c)));
+  const count=taskValue('schedule','แก้ไขวันที่วางแผน',work(c[id+'start'],c[id+'end']).filter(d=>scheduled(c,id,'start',d)).length);
+  const progressValue=latest('progress'+id);
+  const progress=taskValue('progress','แก้ไขความก้าวหน้า',progressValue===''?'—':money(progressValue));
   const metrics=internal.map(column=>column.text(job,c,spent));
   if(compact){
    return `<td ${leftAttrs(0)}><strong>${name}</strong><dl class="report-compact-meta">
     <dt>ต้นทุน (บาท)</dt><dd>${budget}</dd>
-    ${qty?`<dt>ปริมาณ</dt><dd>${qty}</dd>`:''}
+    <dt>ปริมาณ</dt><dd>${qty}</dd>
     <dt>วันแผน</dt><dd>${count}</dd><dt>จริง %</dt><dd>${progress}</dd>
     ${internal.map((column,i)=>`<dt>${column.label}</dt><dd data-report-metric="${column.key}">${metrics[i]}</dd>`).join('')}
    </dl></td>`;
@@ -2655,17 +2836,42 @@ function timeline(printing=false){
  <div class="scrollplan" role="region" aria-label="ตารางแผนงาน เลื่อนดูวันที่" tabindex="0">
  <table class="timeline calendar ${compact?'report-compact':''} ${mode==='crew'?'crew-mode':''}">
  <colgroup><col class="task-col">${compact?'':'<col class="pay-col"><col class="qty-col"><col class="count-col"><col class="pct-col">'+internal.map(()=>'<col class="internal-col">').join('')}<col class="date-col" span="${ds.length}"></colgroup>
- <thead><tr>${compact?header('รายการงานและค่าแรง',0):fullHead}${monthHead}</tr><tr>${cells(d=>+d.slice(-2))}</tr></thead>
+ <thead><tr>${compact?header('รายการงานและค่าแรง',0):fullHead}${monthHead}</tr><tr>${cells(d=>`${+d.slice(-2)}${d===c.claim?'<small>เบิก</small>':''}`,true)}</tr></thead>
  <tbody>${sectionRows}${dailyRows}</tbody></table></div>
  <div class="report-foot">${summaryCosts(f)}<div class="report-forecast"><p>ต้นทุนสะสม ${f.actual===null?'—':money(f.actual)} บาท · เฉลี่ย 10 วันทำงาน ${f.avg===null?'รอยืนยัน '+(10-f.count)+' วัน':money(f.avg)+' บาท/วัน'} · เหลือ ${f.remaining} วันทำงาน</p>
- <b>คาดการณ์ ณ วันเบิก ${f.estimate===null?'—':money(f.estimate)+' บาท'}　${f.budget>0&&f.estimate!==null?money(100*f.estimate/f.budget)+'%':''}</b></div>${reportStatus()}</div></section>`;
+ <b data-claim-forecast>คาดการณ์ ณ วันเบิก ${f.estimate===null?'—':money(f.estimate)+' บาท'}　${f.budget>0&&f.estimate!==null?money(100*f.estimate/f.budget)+'%':''}</b>
+ ${f.laborEstimate===null?'':`<p>ค่าแรง ${money(f.laborEstimate)} บาท · เครื่องจักร ${money(f.machineEstimate)} บาท</p>`}
+ ${f.avgLabor===null?'':`<p>ค่าแรงเฉลี่ย 10 วันทำงาน ${money(f.avgLabor)} บาท/วัน</p>`}</div>${reportStatus()}</div></section>`;
+}
+function jumpClaimDate(){
+ const claim=scoped().claim;
+ if(!claim)return;
+ let scroll=$('pReport').querySelector('.scrollplan');
+ let heading=scroll.querySelector(`thead [data-date="${claim}"]`);
+ if(!heading){
+  month=claim.slice(0,7);
+  draw();
+  scroll=$('pReport').querySelector('.scrollplan');
+  heading=scroll.querySelector(`thead [data-date="${claim}"]`);
+ }
+ if(!heading)return;
+ const first=scroll.querySelector('thead [data-date]');
+ scroll.scrollLeft=heading.offsetLeft-first.offsetLeft;
+ scroll.scrollIntoView({block:'nearest'});
+ scroll.focus({preventScroll:true});
 }
 function draw(){
  const reportLeft=document.querySelector('.scrollplan')?.scrollLeft;
  const layoutOpen=$('planner').querySelector('.report-layout-controls')?.open;
  site=planScanKey();
- $('planner').innerHTML=`<h1>วางแผนงวดงาน</h1><div class="pfields"><label>โครงการ / อาคาร<select id="projectPick">${buildingOptions(projectId)}</select></label><button id="newProject">เพิ่มอาคาร</button><button id="manageProject">จัดการอาคาร</button><label>วันที่ทำงาน / รายงาน<input id="pDate" type="date" value="${date}"></label></div><nav class="pnav">${['ทะเบียนงวด','แผนและผลงาน','จัดคนรายวัน','Report'].map((t,i)=>`<button data-tab="${i}" class="${tab===i?'active':''}">${t}</button>`).join('')}</nav>`+([setup,()=>`<section class="pbox"><h2>แผนและผลงานรายรายการ</h2>${taskFields()}</section>`,workers,()=>`<section class="pbox"><div class="pfields"><label>เดือนเริ่มแสดง<input id="pMonth" type="month" value="${month}"></label><label>จำนวนเดือน<select id="spanMonths">${[1,2,3].map(n=>`<option ${n===months?'selected':''}>${n}</option>`)}</select></label><label>การกดช่องตาราง<select id="dragMode"><option value="crew" ${mode==='crew'?'selected':''}>จัดคนลงงาน</option><option value="start" ${mode==='start'?'selected':''}>แผนเดิม</option><option value="rev" ${mode==='rev'?'selected':''}>แผนปรับ</option></select></label><small>${mode==='crew'?'แตะช่องเพื่อจัดคน หรือลากจุดมุมขวาล่างเพื่อคัดลอกกะไปยังวันที่มีสแกน':'แตะช่องว่างเพื่อเพิ่มวัน แตะบนเส้นเพื่อลบวัน หรือลากเพื่อเพิ่มหรือลบทั้งช่วง'} </small><label>ขนาดตัวเลขค่าแรง<select id="payFont">${[7,9,11,13].map(n=>`<option value="${n}" ${n===(Number(cfg().payFont)||9)?'selected':''}>${n} px</option>`).join('')}</select></label><label class="report-back-office"><span>หลังบ้าน</span><input id="reportBackOffice" type="checkbox" role="switch" ${cfg().reportBackOffice?'checked':''}></label>
- <button id="planPrint">พิมพ์ / PDF</button></div>${reportControls()}<div id="crewFillStatus" role="status"></div></section>`+timeline()][tab])()
+ $('planner').innerHTML=`<h1>วางแผนงวดงาน</h1><div class="pfields"><label>โครงการ / อาคาร<select id="projectPick">${buildingOptions(projectId)}</select></label><button id="newProject">เพิ่มอาคาร</button><button id="manageProject">จัดการอาคาร</button><label>วันที่ทำงาน / รายงาน<input id="pDate" type="date" value="${date}"></label></div><nav class="pnav">${['ทะเบียนงวด','สรุปคนงาน','Report'].map((t,i)=>`<button data-tab="${i}" class="${tab===i?'active':''}">${t}</button>`).join('')}</nav>`+([setup,workers,()=>`<section class="pbox"><div class="pfields"><label>เดือนเริ่มแสดง<input id="pMonth" type="month" value="${month}"></label><label>จำนวนเดือน<select id="spanMonths">${[1,2,3].map(n=>`<option ${n===months?'selected':''}>${n}</option>`)}</select></label><label>การกดช่องตาราง<select id="dragMode"><option value="crew" ${mode==='crew'?'selected':''}>จัดคนลงงาน</option><option value="start" ${mode==='start'?'selected':''}>แผนเดิม</option><option value="rev" ${mode==='rev'?'selected':''}>แผนปรับ</option></select></label><small>${mode==='crew'?'แตะช่องเพื่อจัดคน หรือลากจุดมุมขวาล่างเพื่อคัดลอกกะไปยังวันที่มีสแกน':'แตะช่องว่างเพื่อเพิ่มวัน แตะบนเส้นเพื่อลบวัน หรือลากเพื่อเพิ่มหรือลบทั้งช่วง'} </small><label>ขนาดตัวเลขค่าแรง<select id="payFont">${[7,9,11,13].map(n=>`<option value="${n}" ${n===(Number(cfg().payFont)||9)?'selected':''}>${n} px</option>`).join('')}</select></label><label class="report-back-office"><span>หลังบ้าน</span><input id="reportBackOffice" type="checkbox" role="switch" ${cfg().reportBackOffice?'checked':''}></label>
+ <button id="planPrint">พิมพ์ / PDF</button></div>
+ <div class="pfields report-cost-controls">
+  ${field('วันเบิกงวด',scopeKey()+'claim','date')}
+  ${scoped().claim?'<button type="button" id="jumpClaimDate">ไปวันเบิก</button>':''}
+  <label class="report-back-office"><input type="checkbox" id="closed" ${day().closed?'checked':''}>ยืนยันค่าใช้จ่ายวันที่ ${thDate(dispOf(date))}</label>
+  <button type="button" id="repeatCrew">ใช้การจัดคนเหมือนเมื่อวาน</button>
+ </div>${reportControls()}<div id="crewFillStatus" role="status"></div></section>`+timeline()][tab])()
  const scroll=document.querySelector('.scrollplan'),layout=$('planner').querySelector('.report-layout-controls');
  if(scroll&&reportLeft!==undefined)scroll.scrollLeft=reportLeft;
  if(layout&&layoutOpen)layout.open=true;
@@ -2677,6 +2883,9 @@ $('manageScanBuilding').onclick=manageBuilding;
 $('openScan').onclick=()=>{renderScanBuildings();if(D?.siteKey!==planScanKey())clearScanResult();else histRender();$('scanner').hidden=false;$('planner').hidden=true;$('openScan').className='active';$('openPlan').className=''};
 $('openPlan').onclick=()=>{$('scanner').hidden=true;$('planner').hidden=false;$('openPlan').className='active';$('openScan').className='';draw()};
 $('planner').addEventListener('input',e=>{
+ if(e.target.id==='workerSummarySearch'){
+  workerSummarySearch=e.target.value;$('workerSummaryRows').innerHTML=workerSummaryRows();return;
+ }
  const key=e.target.dataset.reportSize;
  if(!key)return;
  const size=Number(e.target.value);
@@ -2689,15 +2898,10 @@ $('planner').addEventListener('change',e=>{
   cfg().reportLayout={...cfg().reportLayout,[el.dataset.reportSize]:Number(el.value)};
   storePlan();return;
  }
- const share=el.dataset.share,k=share?share+'labor':el.dataset.field;
- const isJobCost=k&&/\.\d+labor$/.test(k)&&el.dataset.costKind!=='budget';
- if(k && (isJobCost||el.dataset.costKind==='budget')){
-  const n=isJobCost?k.slice(0,k.lastIndexOf('.')):k.slice('budget'.length),budget=Number(cfg()['budget'+n]||0);
-  let amount=Number(el.value);
-  if(share)amount=budget*amount/100;
-  amount=Math.round(amount*100)/100;
-  const previous=Number(cfg()[k]||0),used=allocated(n);
-  if(!el.checkValidity()||(isJobCost?amount>previous&&Math.round((used-previous+amount)*100)>Math.round(budget*100):asCents(amount)<Math.max(asCents(used),splitUsed(n).labor))){
+ const k=el.dataset.field;
+ if(k&&el.dataset.costKind==='budget'){
+  const n=k.slice('budget'.length),amount=asCents(el.value)/100;
+  if(!el.checkValidity()||asCents(amount)<Math.max(asCents(allocated(n)),splitUsed(n).labor)){
    alert('ยอดจัดสรรรวมต้องไม่เกินค่าแรงต้นทุนของงวด');draw();return
   }
   cfg()[k]=el.value===''?'':String(amount);redraw();return
@@ -2706,24 +2910,16 @@ $('planner').addEventListener('change',e=>{
   const s=scoped(),part=Number(k.endsWith(':openingMachine')?el.value:s.openingMachine||0),total=Number(k.endsWith(':base')?el.value:s.base||0);
   if(part>total){alert('ค่าเครื่องจักรยกมาต้องไม่เกินยอดยกมารวม');draw();return}
  }
- if(k==='machine'){
+ if(k){
   if(!el.reportValidity())return;
-  if(saveMachineCost(date,el.value))draw();
+  cfg()[k]=el.value;redraw();return;
+ }
+ if(el.dataset.use)setInstallmentSelected(el.dataset.use,el.checked);
+ else if(el.id==='workerSummaryMonth'&&el.value){workerSummaryMonth=el.value;draw();return}
+ else if(el.id==='closed'){
+  if(commitPlanDay(date,{...day(),closed:el.checked}))draw();else el.checked=!!day().closed;
   return;
  }
- const isProgress=k&&/^progress.*\.\d+$/.test(k);
- if(k){if(!el.checkValidity()){el.reportValidity();return}if(isProgress&&+el.value>100){alert('ความก้าวหน้าอยู่ระหว่าง 0–100%');draw();return}
- const obj=isProgress?editDay():cfg();obj[k]=el.value;redraw();return}
- if(el.dataset.use)setInstallmentSelected(el.dataset.use,el.checked);
- else if(el.dataset.person){const id=el.dataset.person,slot=el.dataset.slot,key=site+'|'+id,record=editDay(),pay=rateOn(id,date,site),st=G[id]==='st'||GS[G[id]]==='โครงสร้าง';
- if(st&&pay==null&&el.value){alert('กรอกค่าแรงในหน้าสแกนก่อนจัดคนโครงสร้าง');draw();return}
- if(el.value&&assignmentInOtherBuilding(id,date,slot)){alert('ช่วงเวลานี้จัดคนลงอาคารอื่นแล้ว');draw();return}
- const people=record.people??={},a=people[key]??={};
- if(el.value){a.struct=st;a.half=(pay||0)/2}
- if(slot==='full')a.am=a.pm=el.value;else a[slot]=el.value;
- if(!a.am&&!a.pm)delete people[key];
- record.closed=false
- }else if(el.id==='closed')editDay().closed=el.checked;
  else if(el.id==='projectPick')projectId=el.value;
  else if(el.id==='pDate'&&el.value){date=el.value;month=date.slice(0,7)}
  else if(el.id==='pMonth'&&el.value)month=el.value;
@@ -2747,17 +2943,17 @@ function openCellEditor(id,d){
  dialog.className='crew-dialog';
  dialog.setAttribute('aria-label','จัดคนลงงาน');
  document.body.append(dialog);
- cellEditor={dialog,id,d,site,job};
+ cellEditor={dialog,id,d,site,job,clearAll:false};
  dialog.addEventListener('close',()=>{dialog.remove();cellEditor=null},{once:true});
  renderCrew();
  dialog.showModal();
 }
 function renderCrew(){
- const {dialog,id,d,site:key,job}=cellEditor;
+ const {dialog,id,d,site:key,job,clearAll}=cellEditor;
  const saved=day(d).people||{}, roster=key===planScanKey()?DAYS[key]?.[d]||{}:{};
  const ids=new Set(Object.keys(roster));
  for(const [entry,a] of Object.entries(saved)){
-  if(entry.startsWith(key+'|')&&(a.am===id||a.pm===id))ids.add(entry.slice(key.length+1))
+  if(scanSiteFromEntry(entry)===key&&(a.am===id||a.pm===id))ids.add(workerFromEntry(entry))
  }
  const groups=new Map();
  for(const worker of ids){
@@ -2766,21 +2962,27 @@ function renderCrew(){
   groups.get(type).push(worker);
  }
  const allowedSite=planScanKey();
- const sites=new Set([allowedSite,...Object.entries(saved).filter(([,a])=>a.am===id||a.pm===id).map(([entry])=>entry.split('|')[0])]);
+ const sites=new Set([allowedSite,...Object.entries(saved).filter(([,a])=>a.am===id||a.pm===id).map(([entry])=>scanSiteFromEntry(entry))]);
  dialog.innerHTML=`<header><button type="button" class="crew-close" aria-label="ปิด">×</button><small>จัดคนลงงาน · ${value(d)}</small><h2>${value(id)} ${value(job.name)}</h2></header>
  <label>หน่วยงานสแกน <select class="crew-site">${[...sites].map(s=>`<option value="${value(s)}" ${s===key?'selected':''}>${value(buildingNameForScan(s))}</option>`).join('')}</select></label>
  <div class="crew-list">${[...groups].map(([type,workers])=>`<h3>${value(type)}</h3>${workers.map(worker=>{
   const entry=key+'|'+worker,a=saved[entry]||{}, name=R[key]?.[worker]?.n||worker;
   const slots=['am','pm'].map((slot,i)=>{
    const other=assignmentInOtherBuilding(worker,d,slot);
-   const checked=a[slot]===id, locked=!checked&&(other||!Object.hasOwn(roster,worker));
-   const info=other?other.name:(a[slot]&&!checked?'ย้ายจาก '+a[slot]:'');
+   const checked=!clearAll&&a[slot]===id, locked=!checked&&(other||!Object.hasOwn(roster,worker));
+   const info=other?other.name:(a[slot]&&a[slot]!==id?'ย้ายจาก '+a[slot]:'');
    return `<label><input type="checkbox" data-worker="${value(worker)}" data-shift="${slot}" ${checked?'checked':''} ${locked?'disabled':''}>${i?'บ่าย':'เช้า'} ${info?`<small>${value(info)}</small>`:''}</label>`;
   }).join('');
   return `<div class="crew-row"><span>${value(name)} <small>${value(worker)}</small></span><label><input type="checkbox" data-full-day>เต็มวัน</label>${slots}</div>`;
  }).join('')}`).join('')||'<p>ไม่มีรายชื่อสแกนของหน่วยงานนี้ในวันที่เลือก</p>'}</div>
- <footer><button class="crew-close">ยกเลิก</button><button class="crew-save">บันทึกการจัดคน</button></footer>`;
+ ${clearAll?'<p class="key" role="status">เคลียร์การเลือกแล้ว เลือกคนใหม่ได้เลย หรือกดบันทึกเพื่อเอาคนออกทั้งหมด</p>':''}
+ <footer><button type="button" class="crew-clear">เคลียร์ทั้งช่อง</button><button class="crew-close">ยกเลิก</button><button class="crew-save">บันทึกการจัดคน</button></footer>`;
  dialog.querySelectorAll('.crew-close').forEach(b=>b.onclick=()=>dialog.close());
+ dialog.querySelector('.crew-clear').onclick=()=>{
+  cellEditor.clearAll=true;
+  renderCrew();
+  dialog.querySelector('.crew-clear').focus({preventScroll:true});
+ };
  for(const row of dialog.querySelectorAll('.crew-row')){
   const full=row.querySelector('[data-full-day]'),shifts=[...row.querySelectorAll('[data-shift]')];
   const sync=()=>{
@@ -2799,8 +3001,19 @@ function renderCrew(){
  dialog.querySelector('.crew-save').onclick=saveCrew;
 }
 function saveCrew(){
- const {dialog,id,d,site:key}=cellEditor,record=day(d),people={...record.people};
+ const {dialog,id,d,site:key,clearAll}=cellEditor,record=day(d),people={...record.people};
  let changed=false;
+ if(clearAll){
+  for(const [entry,assignment] of Object.entries(people)){
+   if(assignment.am!==id&&assignment.pm!==id)continue;
+   const remaining={...assignment};
+   if(remaining.am===id)delete remaining.am;
+   if(remaining.pm===id)delete remaining.pm;
+   if(remaining.am||remaining.pm)people[entry]=remaining;
+   else delete people[entry];
+   changed=true;
+  }
+ }
  for(const el of dialog.querySelectorAll('[data-shift]')){
   if(el.checked===el.defaultChecked)continue;
   const worker=el.dataset.worker,slot=el.dataset.shift,entry=key+'|'+worker;
@@ -2832,6 +3045,7 @@ $('planner').addEventListener('keydown',e=>{
 });
 let drag=null;
 const workerFromEntry=entry=>entry.slice(entry.lastIndexOf('|')+1);
+const scanSiteFromEntry=entry=>entry.slice(0,entry.lastIndexOf('|'));
 function crewFeedback(message){
  const status=$('crewFillStatus');
  status.textContent=message;
@@ -2969,6 +3183,8 @@ $('planner').addEventListener('click',e=>{
   if(count)current.closed=false;redraw();alert('คัดลอกแล้ว '+count+' ช่วงงาน')
  }
  if(el.id==='planPrint')window.print();
+ if(el.id==='jumpClaimDate'){jumpClaimDate();return}
+ if(el.dataset.reportTask){editReportTask(el.dataset.jobId,el.dataset.reportTask);return}
  if(el.id==='copyLaborPrompt')copyLaborPrompt();
  if(el.id==='downloadLaborTemplate')downloadLaborTemplate();
  if(el.id==='copyContractPrompt')copyPlannerPrompt(contractImportPrompt(),$('contractImportStatus'),$('contractPromptFallback'),'คัดลอกแล้ว นำไปวางใน ChatGPT พร้อมแนบเอกสารงวดงาน');
@@ -3042,7 +3258,7 @@ function deleteInstallment(id){
   delete laborDetails[installment];
  }
  for(const job of jobIds){
-  for(const field of ['qty','unit','labor','excludeLabor','excludeReason','start','end','startGaps','rev','revEnd','revGaps']){
+  for(const field of ['qty','unit','qtyOverride','labor','excludeLabor','excludeReason','start','end','startGaps','rev','revEnd','revGaps']){
    delete settings[job+field];
   }
  }
