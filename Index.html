@@ -352,10 +352,18 @@ button,select,input{font:inherit;color:inherit}
 .scan-building-controls{margin-bottom:12px}
 .scan-building-controls summary{cursor:pointer;margin-top:8px}
 
+#cloudPanel{margin-bottom:14px}
+#cloudPanel summary{cursor:pointer;font-weight:700}
+#cloudLogin{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+#cloudLogin[hidden],#cloudActions[hidden]{display:none}
+#cloudLogin label{display:grid;gap:4px;flex:1 1 180px;min-width:0}
+#cloudLogin input{min-width:0;padding:7px 9px;font:inherit;color:var(--ink);background:var(--sf);border:1px solid var(--ln);border-radius:5px}
+#cloudStatus{margin:8px 0}
+@media print{#cloudPanel{display:none}}
 </style></head>
 <body>
 <div class="wrap">
-<nav id="modules"><strong>TMAN</strong><button id="openPlan">วางแผนงวดงาน</button><button id="openScan">ตรวจสแกนหน้า</button><a href="#bk">สำรองข้อมูล</a></nav><main id="planner"></main><div id="scanner" hidden><header>
+<nav id="modules"><strong>TMAN</strong><button id="openPlan">วางแผนงวดงาน</button><button id="openScan">ตรวจสแกนหน้า</button><a id="cloudLink" href="#cloudPanel">ซิงก์ข้ามเครื่อง</a><a href="#bk">สำรองข้อมูล</a></nav><main id="planner"></main><div id="scanner" hidden><header>
  <h1>ตรวจสอบรายสแกนหน้า</h1>
  <p>อัปโหลด PDF รายงานข้อมูลการลงเวลาจากระบบ TMC HR ระบบจะสรุปให้ว่าใครสแกนครบ สาย ขาด หรือออกกลางคัน</p>
 </header>
@@ -421,7 +429,7 @@ button,select,input{font:inherit;color:inherit}
 
 <section id="hist" hidden>
  <h2>สรุปรายเดือน</h2>
- <p class="key">สแกนที่อัปโหลดแต่ละวันจะถูกเก็บไว้ในเครื่องนี้ ใช้ดูสรุป ค่าแรง และปฏิทินย้อนหลังได้ กดวันในปฏิทินเพื่อเปิดรายการของวันนั้น กดชื่อในตารางเพื่อดูรายละเอียดรายคน</p>
+ <p class="key">ใช้ดูสรุป ค่าแรง และปฏิทินย้อนหลังจากสแกนที่บันทึกไว้ กดวันในปฏิทินเพื่อเปิดรายการของวันนั้น กดชื่อในตารางเพื่อดูรายละเอียดรายคน</p>
  <div class="tools"><select id="hsite" aria-label="อาคารในสรุปรายเดือน"></select><select id="hmon" aria-label="เดือน"></select><select id="htype" aria-label="ประเภทคนงาน"></select><button class="btn" id="hxls">ส่งออก Excel (สรุปเดือน)</button></div>
  <p class="key" id="historyMoveStatus" role="status" hidden></p>
  <div class="tools" id="hrules" style="align-items:center"></div>
@@ -433,6 +441,24 @@ button,select,input{font:inherit;color:inherit}
 </section>
 
 </div><div class="up2" id="bk" style="margin-top:30px">
+ <details id="cloudPanel">
+  <summary>ซิงก์ข้อมูลข้ามเครื่อง</summary>
+  <p id="cloudStatus" class="key" role="status"></p>
+  <form id="cloudLogin">
+   <label>อีเมล <input type="email" name="email" autocomplete="username" required></label>
+   <label>รหัสผ่าน <input type="password" name="password" autocomplete="current-password" required></label>
+   <button type="submit" class="btn pri">เข้าสู่ระบบ</button>
+  </form>
+  <div id="cloudActions" hidden>
+   <p id="cloudEmail" class="key"></p>
+   <div class="pactions">
+    <button type="button" class="btn pri" id="cloudSeed" hidden>เริ่มซิงก์จากข้อมูลเครื่องนี้</button>
+    <button type="button" class="btn" id="cloudSync" hidden>ซิงก์ตอนนี้</button>
+    <button type="button" class="btn pri" id="cloudRecover" hidden>เก็บไฟล์เครื่องนี้ แล้วโหลดข้อมูลจาก Cloud</button>
+    <button type="button" class="btn" id="cloudLogout">ออกจากระบบ</button>
+   </div>
+  </div>
+ </details>
  <b>สำรอง / ย้ายข้อมูลระหว่างเครื่อง</b>
  <p class="key">ส่งออกเป็นไฟล์ แล้วนำเข้าในอีกเครื่อง (ส่งผ่าน AirDrop, LINE, อีเมล หรือแอป Files) ไฟล์มีค่าแรงของคนงาน เก็บให้ปลอดภัย</p>
  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn" id="bkout">ส่งออกไฟล์สำรอง</button><input type="file" id="bkfile" accept=".json,application/json" aria-label="ไฟล์สำรอง"></div>
@@ -456,6 +482,7 @@ const MON=['มกราคม','กุมภาพันธ์','มีนา�
 const ST={ok:'ปกติ',wn:'สาย/เลท',ms:'ไม่ครบ',md:'ออกกลางคัน'};
 const RANK={ms:0,md:1,wn:2,ok:3};
 let D=null,filt='all',gfilt='all',G={},canStore=true;
+let workspaceEpoch=0,pendingWorkspaceReads=0,cloudWorkspace;
 const PAL=[['#F5B800','#1B211D'],['#6B4BB8','#fff'],['#0E7490','#fff'],['#B4532A','#fff'],['#4D7C0F','#fff'],['#A21CAF','#fff'],['#475569','#fff'],['#BE123C','#fff']];
 let TY=[{k:'st',l:'ST/AR',i:0},{k:'el',l:'ไฟฟ้า',i:1},{k:'sn',l:'สุขาภิบาล',i:2}],GR,GS,GN;
 try{const t=JSON.parse(localStorage.getItem('scan-types')||'null');if(Array.isArray(t)&&t.every(x=>x&&x.k&&x.l))TY=t}catch(e){}
@@ -473,7 +500,7 @@ const wageEntry=(id,key)=>W[wageStorageKey(id,key)]||W[id];
 const dailyWage=id=>wageEntry(id,D?.siteKey)?.w;
 const wsum=r=>{let s=0,m=0;r.forEach(p=>{const w=dailyWage(p.id);if(w==null)m++;else s+=w});return fmt(s)+(m?' (ยังไม่มี '+m+' คน)':'')};
 try{G=JSON.parse(localStorage.getItem('scan-groups')||'{}')||{}}catch(e){G={};canStore=false}
-function saveG(){try{localStorage.setItem('scan-groups',JSON.stringify(G));localStorage.setItem('scan-types',JSON.stringify(TY));localStorage.setItem('scan-wages',JSON.stringify(W));localStorage.setItem('scan-roster',JSON.stringify(R));localStorage.setItem('scan-days',JSON.stringify(DAYS));localStorage.setItem('scan-sites',JSON.stringify(SN));localStorage.setItem('scan-rules',JSON.stringify(FR));canStore=true}catch(e){canStore=false}$('gwarn').style.display=canStore?'none':'block'}
+function saveG(){try{if(cloudWorkspace)queueCloudSave(workspaceData());else{localStorage.setItem('scan-groups',JSON.stringify(G));localStorage.setItem('scan-types',JSON.stringify(TY));localStorage.setItem('scan-wages',JSON.stringify(W));localStorage.setItem('scan-roster',JSON.stringify(R));localStorage.setItem('scan-days',JSON.stringify(DAYS));localStorage.setItem('scan-sites',JSON.stringify(SN));localStorage.setItem('scan-rules',JSON.stringify(FR))}canStore=true}catch(e){canStore=false}$('gwarn').style.display=canStore?'none':'block'}
 /* worker โหลดเป็น script ธรรมดา (window.pdfjsWorker) และไม่ตั้ง workerSrc เพื่อไม่ให้สร้าง Worker ข้ามโดเมน */
 
 async function readLines(file){
@@ -618,17 +645,19 @@ function show(parsed,rk=planScanKey(),save=true,inline=false){
 async function handle(file){
  const m=$('msg');m.textContent='';
  if(!file)return;
- const building=$('scanBuilding').value,key=planScanKey(building);
+ const building=$('scanBuilding').value,key=planScanKey(building),epoch=workspaceEpoch;
  if(!/pdf$/i.test(file.name)&&file.type!=='application/pdf'){m.textContent='ไฟล์นี้ไม่ใช่ PDF กรุณาเลือกไฟล์รายงานการลงเวลา';return}
+ pendingWorkspaceReads++;
  try{
   m.style.color='var(--mut)';m.textContent='กำลังอ่านไฟล์…';
-  const lines=await readLines(file);const parsed=parse(lines);
+  const lines=await readLines(file);if(epoch!==workspaceEpoch)return;const parsed=parse(lines);
   m.style.color='';
   if(!parsed.people.length&&lines.some(l=>/ประมาณการค่าแรง/.test(l.replace(/\s/g,'')))){m.textContent='ไฟล์นี้คือรายงานประมาณการค่าแรง ให้อัปโหลดในช่อง “ค่าแรง” ด้านล่างแทน';return}
   if(!parsed.people.length){m.textContent='อ่านรายการสแกนไม่พบ ตรวจว่าเป็น PDF จากหน้าข้อมูลการลงเวลาของ TMC HR และไม่ใช่ไฟล์สแกนเป็นรูปภาพ [ข้อความที่อ่านได้: '+lines.filter(x=>/\d/.test(x)).slice(0,4).join(' | ').slice(0,300)+']';return}
-  if($('scanBuilding').value!==building||planScanKey(building)!==key)return;
+  if(epoch!==workspaceEpoch||$('scanBuilding').value!==building||planScanKey(building)!==key)return;
   m.textContent='';show(parsed,key);
- }catch(e){m.style.color='';m.textContent=(e&&e.message==='NOTEXT')?'PDF นี้ไม่มีตัวอักษรให้อ่าน (เกิดจากการพิมพ์ด้วย Microsoft Print to PDF ซึ่งแปลงตัวอักษรเป็นรูป) ให้พิมพ์ใหม่ด้วย Chrome: กด Ctrl+P แล้วเลือกปลายทางเป็น “บันทึกเป็น PDF” (Save as PDF) จากนั้นอัปโหลดไฟล์ใหม่':'เปิดไฟล์ไม่สำเร็จ: '+(e&&e.message||e)}
+ }catch(e){if(epoch!==workspaceEpoch)return;m.style.color='';m.textContent=(e&&e.message==='NOTEXT')?'PDF นี้ไม่มีตัวอักษรให้อ่าน (เกิดจากการพิมพ์ด้วย Microsoft Print to PDF ซึ่งแปลงตัวอักษรเป็นรูป) ให้พิมพ์ใหม่ด้วย Chrome: กด Ctrl+P แล้วเลือกปลายทางเป็น “บันทึกเป็น PDF” (Save as PDF) จากนั้นอัปโหลดไฟล์ใหม่':'เปิดไฟล์ไม่สำเร็จ: '+(e&&e.message||e)}
+ finally{pendingWorkspaceReads--}
 }
 $('file').addEventListener('change',e=>handle(e.target.files[0]));
 const dz=$('drop');
@@ -843,15 +872,17 @@ let WP=null;
 async function handleWage(file){
  const m=$('wmsg');m.textContent='';m.style.color='';$('wprev').hidden=true;
  if(!file)return;
+ const building=$('scanBuilding').value,key=planScanKey(building),epoch=workspaceEpoch;
+ pendingWorkspaceReads++;
  try{
   m.style.color='var(--mut)';m.textContent='กำลังอ่านไฟล์ค่าแรง…';
-  const building=$('scanBuilding').value,key=planScanKey(building);
   const p=parseWage(await readLines(file));
-  if($('scanBuilding').value!==building||planScanKey(building)!==key)return;
+  if(epoch!==workspaceEpoch||$('scanBuilding').value!==building||planScanKey(building)!==key)return;
   p.siteKey=key;p.building=planStore.projects[building].name;m.style.color='';
   if(!p.rows.length){m.textContent='อ่านรายการค่าแรงไม่พบ ตรวจว่าเป็น PDF จากหน้า “ประมาณการค่าแรง” ของ TMC HR (ไม่ใช่หน้าข้อมูลการลงเวลา)';return}
   m.textContent='';WP=p;wpReview();
- }catch(e){m.style.color='';m.textContent=(e&&e.message==='NOTEXT')?'PDF ค่าแรงนี้ไม่มีตัวอักษรให้อ่าน ให้พิมพ์ใหม่ด้วย Chrome (Ctrl+P แล้วเลือกปลายทาง “บันทึกเป็น PDF”)':'เปิดไฟล์ไม่สำเร็จ: '+(e&&e.message||e)}
+ }catch(e){if(epoch!==workspaceEpoch)return;m.style.color='';m.textContent=(e&&e.message==='NOTEXT')?'PDF ค่าแรงนี้ไม่มีตัวอักษรให้อ่าน ให้พิมพ์ใหม่ด้วย Chrome (Ctrl+P แล้วเลือกปลายทาง “บันทึกเป็น PDF”)':'เปิดไฟล์ไม่สำเร็จ: '+(e&&e.message||e)}
+ finally{pendingWorkspaceReads--}
 }
 function wpReview(){
  const rows=WP.rows,w=r=>wageEntry(r.id,WP.siteKey),nw=rows.filter(r=>!w(r)),sm=rows.filter(r=>w(r)?.w===r.w),ch=rows.filter(r=>w(r)&&w(r).w!==r.w);
@@ -1009,23 +1040,30 @@ $('hxls').onclick=exportMonth;
 /* ---------- สำรอง / นำเข้าข้อมูล ---------- */
 let BK=null;
 const bkm=(t,c)=>{const m=$('bkmsg');m.style.color=c||'';m.textContent=t};
+const workspaceData=(changes={})=>({v:1,G,TY,W,R,DAYS,FR,SN,planner:planStore,...changes});
+function downloadWorkspace(data,prefix='scan-backup'){
+ const at=new Date().toISOString();
+ return saveFile(new Blob([JSON.stringify({...data,at})],{type:'application/json'}),prefix+'-'+at.slice(0,10)+'.json');
+}
 $('bkout').onclick=async()=>{
  try{
-  const o={v:1,at:new Date().toISOString(),G,TY,W,R,DAYS,FR,SN,planner:planStore};
-  await saveFile(new Blob([JSON.stringify(o)],{type:'application/json'}),'scan-backup-'+o.at.slice(0,10)+'.json');
+  await downloadWorkspace(workspaceData());
   bkm('สร้างไฟล์สำรองแล้ว','var(--ok)');
  }catch(e){if(!(e&&e.code==='declined'))bkm('สร้างไฟล์สำรองไม่สำเร็จ: '+(e&&e.message||e))}
 };
 $('bkfile').addEventListener('change',async e=>{
- const f=e.target.files[0];e.target.value='';bkm('');$('bkprev').hidden=true;if(!f)return;
+ const f=e.target.files[0],epoch=workspaceEpoch;e.target.value='';bkm('');$('bkprev').hidden=true;if(!f)return;
+ pendingWorkspaceReads++;
  try{
-  const b=JSON.parse(await f.text());if(!b||b.v!==1)throw new Error('x');
+  const contents=await f.text();if(epoch!==workspaceEpoch)return;
+  const b=JSON.parse(contents);if(!b||b.v!==1)throw new Error('x');
   BK=b;const nd=Object.values(b.DAYS||{}).reduce((s,o)=>s+Object.keys(o).length,0);
   $('bkprev').innerHTML=`<b>ไฟล์สำรอง (${esc(String(b.at||'').slice(0,10))})</b><div class="key" style="margin:4px 0">คนที่จำประเภทไว้ ${Object.keys(b.G||{}).length} · ค่าแรง ${Object.keys(b.W||{}).length} คน · รายชื่อ ${Object.values(b.R||{}).reduce((s,o)=>s+Object.keys(o).length,0)} · วันที่เก็บสแกน ${nd} วัน</div>
   <div class="ro"><button class="btn pri" id="bkm">ผสานกับข้อมูลในเครื่อง</button><button class="btn" id="bkr">แทนที่ข้อมูลทั้งหมด</button><button class="btn" id="bkc">ยกเลิก</button></div>
   <div class="key">ผสาน: เพิ่มของที่ยังไม่มี และถ้าซ้ำกันจะใช้ค่าจากไฟล์</div>`;
   $('bkprev').hidden=false;
- }catch(x){bkm('ไฟล์นี้ไม่ใช่ไฟล์สำรองของแอพนี้')}
+ }catch(x){if(epoch===workspaceEpoch)bkm('ไฟล์นี้ไม่ใช่ไฟล์สำรองของแอพนี้')}
+ finally{pendingWorkspaceReads--}
 });
 function applyBk(replace){
  const b=BK;if(!b)return; if(b.planner && !restorePlan(b.planner,replace))return;
@@ -1447,7 +1485,7 @@ async function previewLaborImport(input){
     const {contract,settings,detailsByInstallment,changes,conflicts}=parseLaborImport(data);
     if(!changes.length)throw Error('ไม่มีงวดที่บันทึกได้ กรุณานำเข้าไฟล์เพื่อตรวจอีกครั้ง');
     const next={...planStore,projects:{...planStore.projects,[projectId]:{...p(),contract,settings,laborDetails:detailsByInstallment}}};
-    localStorage.setItem(planKey,JSON.stringify(next));
+    writePlan(next);
     planStore=next;
     draw();
     $('laborImportStatus').textContent='บันทึกค่าแรงแล้ว '+changes.length+' งวด'+
@@ -1554,7 +1592,11 @@ const planKey='tman-plan-1';
 let planStore=JSON.parse(localStorage.getItem(planKey)||'null')||{v:1,projects:{}};
 const today=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
 let projectId=Object.keys(planStore.projects)[0]||'A',date=today,tab=0,site='',mode='crew',month=today.slice(0,7),months=1;
-const storePlan=()=>{try{localStorage.setItem(planKey,JSON.stringify(planStore))}catch{alert('พื้นที่บันทึกเต็ม กรุณาส่งออก JSON ก่อนปิดแอป')}};
+function writePlan(planner){
+ if(cloudWorkspace)queueCloudSave(workspaceData({planner}));
+ else localStorage.setItem(planKey,JSON.stringify(planner));
+}
+const storePlan=()=>{try{writePlan(planStore)}catch{alert('พื้นที่บันทึกเต็ม กรุณาส่งออก JSON ก่อนปิดแอป')}};
 function restorePlan(data,replace){
  if(data.v!==1||!data.projects||!Object.values(data.projects).every(p=>p&&Array.isArray(p.contract)&&p.days&&p.settings)){alert('รูปแบบข้อมูลแผนไม่ถูกต้อง');return false}
  const projects=replace?{}:{...planStore.projects};
@@ -1590,6 +1632,12 @@ function addBuilding(){
  clearScanResult();
 }
 function commitScanChanges({days=DAYS,rosters=R,wages=W,sites=SN,planner=planStore}){
+ if(cloudWorkspace){
+  try{queueCloudSave(workspaceData({DAYS:days,R:rosters,W:wages,SN:sites,planner}))}
+  catch{alert('บันทึกไม่สำเร็จ กรุณาตรวจสอบพื้นที่จัดเก็บแล้วลองใหม่');return false}
+  DAYS=days;R=rosters;W=wages;SN=sites;planStore=planner;
+  return true;
+ }
  const entries=[
   ['scan-days',days,DAYS],['scan-roster',rosters,R],['scan-wages',wages,W],
   ['scan-sites',sites,SN],[planKey,planner,planStore]
@@ -3211,7 +3259,7 @@ function commitContract(contract){
  if(contract.some(group=>splitRecord(group.n)))throw Error('เลขงวดซ้ำกับงวดย่อยที่มีอยู่');
  if(contract.some(group=>asCents(group.price)<splitUsed(group.n).claim))throw Error('มูลค่าเบิกงวดต่ำกว่ายอดที่จัดสรรให้งวดย่อยแล้ว');
  const next={...planStore,projects:{...planStore.projects,[projectId]:{...p(),contract}}};
- localStorage.setItem(planKey,JSON.stringify(next));
+ writePlan(next);
  planStore=next;
  draw();
 }
@@ -3368,5 +3416,245 @@ window.addEventListener('afterprint',()=>requestAnimationFrame(()=>{
  $('pReport').querySelector('.scrollplan').scrollLeft=reportBeforePrintLeft;
 }));
 
+</script>
+<script>
+const cloudUrl='https://srvmydtflkunkpotyhca.supabase.co';
+const cloudKey='sb_publishable_UeA0a4pqk4--5yUCIbxXng_Fm62HHVh';
+let cloudClient,cloudAccount,releaseCloudLock;
+let cloudBusy=false,cloudConflict=false,cloudTimer,legacyWorkspace;
+
+function cloudStatus(message){
+ $('cloudStatus').textContent=message;
+ $('cloudLink').textContent=cloudWorkspace?'ซิงก์ Cloud':'ซิงก์ข้ามเครื่อง';
+ $('cloudLogin').hidden=!!cloudAccount;
+ $('cloudActions').hidden=!cloudAccount;
+ $('cloudEmail').textContent=cloudAccount?.email||'';
+ $('cloudSeed').hidden=!cloudAccount||!!cloudWorkspace;
+ $('cloudSync').hidden=!cloudWorkspace||cloudConflict;
+ $('cloudRecover').hidden=!cloudConflict;
+ $('cloudLogin').querySelector('button').disabled=cloudBusy;
+ $('cloudActions').querySelectorAll('button').forEach(button=>button.disabled=cloudBusy);
+}
+
+async function cloudSdk(){
+ if(cloudClient)return cloudClient;
+ if(!window.supabase){
+  await new Promise((resolve,reject)=>{
+   const script=document.createElement('script');
+   script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
+   script.integrity='sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV';
+   script.crossOrigin='anonymous';
+   script.onload=resolve;
+   script.onerror=()=>{script.remove();reject(Error('โหลดระบบเข้าสู่ระบบไม่สำเร็จ กรุณาตรวจการเชื่อมต่อ'))};
+   document.head.append(script);
+  });
+ }
+ cloudClient=window.supabase.createClient(cloudUrl,cloudKey,{auth:{detectSessionInUrl:false}});
+ return cloudClient;
+}
+
+function requireCloudSuccess(result){
+ if(result.error){
+  if(result.error.code==='42P01'||result.error.code==='PGRST205'||result.error.code==='PGRST202')throw Error('ยังไม่ได้ตั้งค่าฐานข้อมูล Muster ใน Supabase');
+  throw Error('ติดต่อ Supabase ไม่สำเร็จ กรุณาตรวจอินเทอร์เน็ตและบัญชีที่ใช้');
+ }
+ return result.data;
+}
+
+function cloudRow(fields){
+ return cloudClient.from('muster_workspaces').select(fields).eq('owner_id',cloudAccount.id).maybeSingle().abortSignal(AbortSignal.timeout(15000));
+}
+
+function validWorkspace(data){
+ return data?.v===1&&data.planner?.v===1&&Array.isArray(data.TY)&&
+  [data.G,data.W,data.R,data.DAYS,data.FR,data.SN,data.planner.projects].every(item=>item&&typeof item==='object'&&!Array.isArray(item))&&
+  Object.values(data.planner.projects).every(item=>Array.isArray(item?.contract)&&item.settings&&item.days);
+}
+
+function workspaceEditing(){
+ const focus=document.activeElement;
+ return !!(pendingWorkspaceReads||drag||
+  focus?.closest('#planner,#scanner')&&focus.matches('input,select,textarea,[contenteditable]')||
+  document.querySelector('dialog[open],#wprev:not([hidden]),#bkprev:not([hidden]),#laborImportReview:not(:empty),#contractImportReview:not(:empty),#review:not(:empty)'));
+}
+
+function displayWorkspace(data){
+ workspaceEpoch++;
+ document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
+ ({G,TY,W,R,DAYS,FR,SN,planner:planStore}=JSON.parse(JSON.stringify(data)));
+ if(!Object.hasOwn(planStore.projects,projectId))projectId=Object.keys(planStore.projects)[0]||'A';
+ BK=null;$('bkprev').hidden=true;bkm('');
+ registerScanBuildings();syncT();tmRender();renderScanBuildings();clearScanResult();draw();
+}
+
+async function withCloudAction(action){
+ if(cloudBusy)return;
+ cloudBusy=true;cloudStatus('กำลังติดต่อ Cloud…');
+ let status;
+ try{status=await action()}
+ catch(error){status=error.message||'ติดต่อ Cloud ไม่สำเร็จ'}
+ finally{cloudBusy=false;cloudStatus(status)}
+}
+
+function cloudCacheKey(account){
+ return 'muster-sync:'+new URL(cloudUrl).hostname+':'+account.id;
+}
+
+function keepCloudSnapshot(space,next){
+ localStorage.setItem(space.key,JSON.stringify(next));
+ space.snapshot=next;
+}
+
+function queueCloudSave(data){
+ const space=cloudWorkspace,previous=space.snapshot;
+ if(JSON.stringify(previous.data)===JSON.stringify(data))return;
+ keepCloudSnapshot(space,{...previous,data:JSON.parse(JSON.stringify(data)),pending:true});
+ if(cloudConflict||cloudBusy)return;
+ cloudStatus('บันทึกในเครื่องแล้ว · รอซิงก์');
+ clearTimeout(cloudTimer);
+ cloudTimer=setTimeout(syncCloud,700);
+}
+
+async function lockCloudAccount(key){
+ if(!navigator.locks)throw Error('เปิด Muster ผ่าน HTTPS บนเบราว์เซอร์รุ่นปัจจุบันเพื่อซิงก์');
+ await new Promise((resolve,reject)=>{
+  navigator.locks.request(key,{ifAvailable:true},lock=>{
+   if(!lock){reject(Error('บัญชีนี้เปิดซิงก์ในอีกแท็บแล้ว กรุณาใช้แท็บนั้น'));return}
+   return new Promise(release=>{releaseCloudLock=release;resolve()});
+  }).catch(reject);
+ });
+}
+
+function connectedStatus(){
+ const {pending,updatedAt}=cloudWorkspace.snapshot;
+ if(cloudConflict)return 'มีการแก้ไขจากอีกเครื่อง · เก็บงานของเครื่องนี้ไว้แล้ว';
+ if(pending)return 'บันทึกในเครื่องแล้ว · รอซิงก์';
+ return 'ซิงก์แล้ว'+(updatedAt?' · '+new Date(updatedAt).toLocaleString('th-TH'):'');
+}
+
+function openCloudWorkspace(space,snapshot){
+ keepCloudSnapshot(space,snapshot);
+ legacyWorkspace=JSON.parse(JSON.stringify(workspaceData()));
+ cloudWorkspace=space;
+ displayWorkspace(snapshot.data);
+}
+
+async function enterCloud(user){
+ if(workspaceEditing())throw Error('กรุณาบันทึกหรือปิดรายการที่กำลังแก้ไขก่อนเข้า Cloud');
+ const key=cloudCacheKey(user),space={key};
+ await lockCloudAccount(key);
+ cloudAccount=user;
+ try{
+  let cached;
+  try{cached=JSON.parse(localStorage.getItem(key))}catch{}
+  if(cached&&(!Number.isInteger(cached.revision)||!validWorkspace(cached.data)))cached=null;
+  let remote;
+  try{remote=requireCloudSuccess(await cloudRow('revision,payload,updated_at'))}
+  catch(error){if(!cached)throw error}
+  if(workspaceEditing())throw Error('กรุณาบันทึกหรือปิดรายการที่กำลังแก้ไขก่อนเข้า Cloud');
+  if(cached?.pending||(!remote&&cached)){
+   openCloudWorkspace(space,cached);
+   if(cached.pending)setTimeout(syncCloud,0);
+   return connectedStatus();
+  }
+  if(remote){
+   if(!validWorkspace(remote.payload))throw Error('ข้อมูลบน Cloud มีรูปแบบที่ Muster เวอร์ชันนี้เปิดไม่ได้');
+   openCloudWorkspace(space,{revision:remote.revision,data:remote.payload,pending:false,updatedAt:remote.updated_at});
+   return connectedStatus();
+  }
+  return 'บัญชีนี้ยังไม่มีข้อมูลบน Cloud · ใช้เครื่องที่มีข้อมูลล่าสุดเพื่อเริ่มซิงก์';
+ }catch(error){
+  releaseCloudLock();releaseCloudLock=null;cloudAccount=null;
+  throw error;
+ }
+}
+
+async function syncCloud(){
+ if(!cloudWorkspace||cloudBusy||cloudConflict||document.hidden)return;
+ if(!cloudWorkspace.snapshot.pending&&workspaceEditing())return;
+ await withCloudAction(async()=>{
+  const space=cloudWorkspace,sent=space.snapshot;
+  if(sent.pending){
+   const saved=requireCloudSuccess(await cloudClient.rpc('save_muster_workspace',{
+    p_owner_id:cloudAccount.id,p_expected_revision:sent.revision,p_payload:sent.data
+   }).maybeSingle().abortSignal(AbortSignal.timeout(15000)));
+   if(!saved){cloudConflict=true;return connectedStatus()}
+   const latest=space.snapshot,pending=latest!==sent;
+   keepCloudSnapshot(space,{...latest,revision:saved.revision,pending,updatedAt:saved.updated_at});
+   if(pending)setTimeout(syncCloud,0);
+  }else{
+   const version=requireCloudSuccess(await cloudRow('revision'));
+   if(!version||version.revision<=sent.revision){
+    if(space.snapshot.pending)setTimeout(syncCloud,0);
+    return connectedStatus();
+   }
+   const fresh=requireCloudSuccess(await cloudRow('revision,payload,updated_at'));
+   if(fresh&&space.snapshot===sent&&!workspaceEditing()){
+    if(!validWorkspace(fresh.payload))throw Error('ข้อมูลบน Cloud มีรูปแบบที่ Muster เวอร์ชันนี้เปิดไม่ได้');
+    keepCloudSnapshot(space,{revision:fresh.revision,data:fresh.payload,pending:false,updatedAt:fresh.updated_at});
+    displayWorkspace(fresh.payload);
+   }else if(space.snapshot.pending)setTimeout(syncCloud,0);
+  }
+  return connectedStatus();
+ });
+}
+
+$('cloudLink').addEventListener('click',()=>{$('cloudPanel').open=true});
+$('cloudLogin').addEventListener('submit',event=>{
+ event.preventDefault();
+ const {email,password}=event.currentTarget.elements;
+ const credentials={email:email.value.trim(),password:password.value};
+ password.value='';
+ withCloudAction(async()=>{
+  const client=await cloudSdk();
+  const {data,error}=await client.auth.signInWithPassword(credentials);
+  if(error||!data.user)throw Error('เข้าสู่ระบบไม่ได้ กรุณาตรวจอีเมล รหัสผ่าน หรือการเชื่อมต่อ');
+  return enterCloud(data.user);
+ });
+});
+$('cloudSeed').onclick=()=>{
+ if(workspaceEditing()){cloudStatus('กรุณาบันทึกหรือปิดรายการที่กำลังแก้ไขก่อนเริ่มซิงก์');return}
+ if(!confirm('ใช้ข้อมูลจากเบราว์เซอร์นี้เป็นข้อมูลตั้งต้นบน Cloud?'))return;
+ try{
+  openCloudWorkspace({key:cloudCacheKey(cloudAccount)},{revision:0,data:workspaceData(),pending:true});
+  syncCloud();
+ }catch{cloudStatus('พื้นที่บันทึกในเบราว์เซอร์ไม่พอ กรุณาส่งออกไฟล์สำรอง')}
+};
+$('cloudSync').onclick=syncCloud;
+$('cloudRecover').onclick=()=>{
+ if(workspaceEditing()){cloudStatus('กรุณาบันทึกหรือปิดรายการที่กำลังแก้ไขก่อนโหลดฉบับบน Cloud');return}
+ if(!confirm('ดาวน์โหลดไฟล์สำรองของเครื่องนี้ แล้วสลับไปใช้ข้อมูลล่าสุดบน Cloud?'))return;
+ withCloudAction(async()=>{
+  const space=cloudWorkspace,local=space.snapshot;
+  const fresh=requireCloudSuccess(await cloudRow('revision,payload,updated_at'));
+  if(!validWorkspace(fresh?.payload))throw Error('ยังเปิดข้อมูลบน Cloud ไม่ได้ กรุณาลองใหม่');
+  await downloadWorkspace(local.data,'muster-unsynced');
+  if(space.snapshot!==local||workspaceEditing())throw Error('มีการแก้ไขระหว่างดาวน์โหลด กรุณาลองใหม่');
+  keepCloudSnapshot(space,{revision:fresh.revision,data:fresh.payload,pending:false,updatedAt:fresh.updated_at});
+  cloudConflict=false;displayWorkspace(fresh.payload);
+  return connectedStatus();
+ });
+};
+$('cloudLogout').onclick=()=>{
+ if(workspaceEditing()){cloudStatus('กรุณาบันทึกหรือปิดรายการที่กำลังแก้ไขก่อนออกจากระบบ');return}
+ if(cloudWorkspace?.snapshot.pending&&!confirm('งานที่ยังไม่ซิงก์จะเก็บไว้ในเบราว์เซอร์นี้จนกว่าจะเข้าสู่ระบบบัญชีเดิมอีกครั้ง ต้องการออกจากระบบหรือไม่?'))return;
+ withCloudAction(async()=>{
+  requireCloudSuccess(await cloudClient.auth.signOut({scope:'local'}));
+  clearTimeout(cloudTimer);
+  releaseCloudLock();releaseCloudLock=null;cloudAccount=null;cloudWorkspace=null;cloudConflict=false;
+  if(legacyWorkspace){displayWorkspace(legacyWorkspace);legacyWorkspace=null}
+  return 'กำลังใช้ข้อมูลในเครื่อง';
+ });
+};
+
+withCloudAction(async()=>{
+ // The active-account marker keeps standalone use free of network requests.
+ if(!localStorage.getItem('sb-'+new URL(cloudUrl).hostname.split('.')[0]+'-auth-token'))return 'กำลังใช้ข้อมูลในเครื่อง';
+ const client=await cloudSdk(),{data}=await client.auth.getSession();
+ return data.session?enterCloud(data.session.user):'เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง';
+});
+window.addEventListener('online',syncCloud);
+document.addEventListener('visibilitychange',syncCloud);
+setInterval(syncCloud,45000);
 </script></body>
 </html>
