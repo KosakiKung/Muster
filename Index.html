@@ -3454,11 +3454,39 @@ async function cloudSdk(){
 }
 
 function requireCloudSuccess(result){
- if(result.error){
-  if(result.error.code==='42P01'||result.error.code==='PGRST205'||result.error.code==='PGRST202')throw Error('ยังไม่ได้ตั้งค่าฐานข้อมูล Muster ใน Supabase');
-  throw Error('ติดต่อ Supabase ไม่สำเร็จ กรุณาตรวจอินเทอร์เน็ตและบัญชีที่ใช้');
+ const {error,data}=result;
+ if(!error)return data;
+ const status=result.status||error.status||0;
+ const code=/^[a-z0-9_]{1,50}$/i.test(error.code||'')?error.code:'';
+ const reference=code||status;
+ const suffix=reference?' ('+reference+')':'';
+ if(['42P01','PGRST205','PGRST202'].includes(code))throw Error('Supabase ยังไม่พบตารางหรือฟังก์ชันของ Muster กรุณาตรวจการตั้งค่าฐานข้อมูล'+suffix);
+ if(code==='22P05')throw Error('Supabase ปฏิเสธอักขระในข้อมูลนำเข้า กรุณาตรวจว่า Muster และฟังก์ชันซิงก์เป็นรุ่นล่าสุด'+suffix);
+ if(code==='PGRST106')throw Error('Data API ของ Supabase ยังไม่เปิดให้เข้าถึง schema public'+suffix);
+ if(status===401||['PGRST301','PGRST302','PGRST303'].includes(code))throw Error('Supabase ไม่ยอมรับเซสชันที่ใช้เปิดข้อมูล กรุณาเข้าสู่ระบบอีกครั้ง'+suffix);
+ if(code==='42501'||status===403)throw Error('Supabase ปฏิเสธสิทธิ์การเข้าถึงข้อมูลของบัญชีนี้ กรุณาตรวจสิทธิ์ของตาราง Muster และการตั้งค่า Data API'+suffix);
+ if(!status||status>=500)throw Error('ติดต่อ Supabase ไม่สำเร็จ กรุณาตรวจการเชื่อมต่อและสถานะโปรเจกต์'+suffix);
+ throw Error('Supabase ประมวลผลคำขอข้อมูล Muster ไม่สำเร็จ'+suffix);
+}
+
+function cloudLoginError(error){
+ switch(error.code){
+  case 'invalid_credentials':
+   return 'อีเมลหรือรหัสผ่านไม่ตรงกับบัญชี Muster กรุณาใช้อีเมลและรหัสผ่านที่ตั้งใน Supabase → Authentication → Users';
+  case 'email_not_confirmed':
+   return 'บัญชีนี้ยังไม่ได้ยืนยันอีเมล กรุณายืนยันบัญชีใน Supabase → Authentication → Users';
+  case 'email_provider_disabled':
+   return 'โปรเจกต์ Supabase ยังไม่ได้เปิดเข้าสู่ระบบด้วยอีเมล กรุณาตรวจที่ Authentication → Sign In / Providers';
+  case 'user_banned':
+   return 'บัญชีนี้ถูกระงับ กรุณาตรวจสถานะบัญชีใน Supabase → Authentication → Users';
+  case 'captcha_failed':
+   return 'Supabase ต้องการการยืนยัน CAPTCHA กรุณาตรวจการตั้งค่าใน Authentication → Attack Protection';
  }
- return result.data;
+ if(error.status===429)return 'ลองเข้าสู่ระบบหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่';
+ if(error.status===401||error.status===403)return 'Supabase ปฏิเสธการเชื่อมต่อ กรุณาตรวจว่าโปรเจกต์และ Publishable key ที่ตั้งใน Muster ยังใช้งานได้';
+ if(!error.status||error.status>=500)return 'ติดต่อระบบเข้าสู่ระบบของ Supabase ไม่สำเร็จ กรุณาตรวจอินเทอร์เน็ตและสถานะโปรเจกต์แล้วลองใหม่';
+ const code=/^[a-z][a-z0-9_]{0,49}$/.test(error.code||'')?error.code:error.status;
+ return 'Supabase เข้าสู่ระบบไม่สำเร็จ ('+code+')';
 }
 
 function cloudRow(fields){
@@ -3469,6 +3497,27 @@ function validWorkspace(data){
  return data?.v===1&&data.planner?.v===1&&Array.isArray(data.TY)&&
   [data.G,data.W,data.R,data.DAYS,data.FR,data.SN,data.planner.projects].every(item=>item&&typeof item==='object'&&!Array.isArray(item))&&
   Object.values(data.planner.projects).every(item=>Array.isArray(item?.contract)&&item.settings&&item.days);
+}
+
+function encodeCloudWorkspace(data){
+ // PostgreSQL jsonb cannot decode NUL or lone surrogate escapes. Preserve the JSON text when needed.
+ const unsupported=/[\u0000\uD800-\uDFFF]/u;
+ let encode=false;
+ const snapshot=JSON.stringify(data,(key,item)=>{
+  if(unsupported.test(key)||(typeof item==='string'&&unsupported.test(item)))encode=true;
+  return item;
+ });
+ return encode?{v:1,encoding:'json-text',snapshot}:data;
+}
+
+function decodeCloudWorkspace(payload){
+ const invalid='ข้อมูลบน Cloud มีรูปแบบที่ Muster เวอร์ชันนี้เปิดไม่ได้';
+ if(payload?.encoding==='json-text'){
+  if(payload.v!==1||typeof payload.snapshot!=='string')throw Error(invalid);
+  try{payload=JSON.parse(payload.snapshot)}catch{throw Error(invalid)}
+ }
+ if(!validWorkspace(payload))throw Error(invalid);
+ return payload;
 }
 
 function workspaceEditing(){
@@ -3558,8 +3607,8 @@ async function enterCloud(user){
    return connectedStatus();
   }
   if(remote){
-   if(!validWorkspace(remote.payload))throw Error('ข้อมูลบน Cloud มีรูปแบบที่ Muster เวอร์ชันนี้เปิดไม่ได้');
-   openCloudWorkspace(space,{revision:remote.revision,data:remote.payload,pending:false,updatedAt:remote.updated_at});
+   const data=decodeCloudWorkspace(remote.payload);
+   openCloudWorkspace(space,{revision:remote.revision,data,pending:false,updatedAt:remote.updated_at});
    return connectedStatus();
   }
   return 'บัญชีนี้ยังไม่มีข้อมูลบน Cloud · ใช้เครื่องที่มีข้อมูลล่าสุดเพื่อเริ่มซิงก์';
@@ -3576,7 +3625,7 @@ async function syncCloud(){
   const space=cloudWorkspace,sent=space.snapshot;
   if(sent.pending){
    const saved=requireCloudSuccess(await cloudClient.rpc('save_muster_workspace',{
-    p_owner_id:cloudAccount.id,p_expected_revision:sent.revision,p_payload:sent.data
+    p_owner_id:cloudAccount.id,p_expected_revision:sent.revision,p_payload:encodeCloudWorkspace(sent.data)
    }).maybeSingle().abortSignal(AbortSignal.timeout(15000)));
    if(!saved){cloudConflict=true;return connectedStatus()}
    const latest=space.snapshot,pending=latest!==sent;
@@ -3590,9 +3639,9 @@ async function syncCloud(){
    }
    const fresh=requireCloudSuccess(await cloudRow('revision,payload,updated_at'));
    if(fresh&&space.snapshot===sent&&!workspaceEditing()){
-    if(!validWorkspace(fresh.payload))throw Error('ข้อมูลบน Cloud มีรูปแบบที่ Muster เวอร์ชันนี้เปิดไม่ได้');
-    keepCloudSnapshot(space,{revision:fresh.revision,data:fresh.payload,pending:false,updatedAt:fresh.updated_at});
-    displayWorkspace(fresh.payload);
+    const data=decodeCloudWorkspace(fresh.payload);
+    keepCloudSnapshot(space,{revision:fresh.revision,data,pending:false,updatedAt:fresh.updated_at});
+    displayWorkspace(data);
    }else if(space.snapshot.pending)setTimeout(syncCloud,0);
   }
   return connectedStatus();
@@ -3608,7 +3657,8 @@ $('cloudLogin').addEventListener('submit',event=>{
  withCloudAction(async()=>{
   const client=await cloudSdk();
   const {data,error}=await client.auth.signInWithPassword(credentials);
-  if(error||!data.user)throw Error('เข้าสู่ระบบไม่ได้ กรุณาตรวจอีเมล รหัสผ่าน หรือการเชื่อมต่อ');
+  if(error)throw Error(cloudLoginError(error));
+  if(!data?.user)throw Error('Supabase ยังไม่ส่งข้อมูลบัญชีกลับมา กรุณาลองเข้าสู่ระบบอีกครั้ง');
   return enterCloud(data.user);
  });
 });
@@ -3627,11 +3677,12 @@ $('cloudRecover').onclick=()=>{
  withCloudAction(async()=>{
   const space=cloudWorkspace,local=space.snapshot;
   const fresh=requireCloudSuccess(await cloudRow('revision,payload,updated_at'));
-  if(!validWorkspace(fresh?.payload))throw Error('ยังเปิดข้อมูลบน Cloud ไม่ได้ กรุณาลองใหม่');
+  if(!fresh)throw Error('ยังเปิดข้อมูลบน Cloud ไม่ได้ กรุณาลองใหม่');
+  const data=decodeCloudWorkspace(fresh.payload);
   await downloadWorkspace(local.data,'muster-unsynced');
   if(space.snapshot!==local||workspaceEditing())throw Error('มีการแก้ไขระหว่างดาวน์โหลด กรุณาลองใหม่');
-  keepCloudSnapshot(space,{revision:fresh.revision,data:fresh.payload,pending:false,updatedAt:fresh.updated_at});
-  cloudConflict=false;displayWorkspace(fresh.payload);
+  keepCloudSnapshot(space,{revision:fresh.revision,data,pending:false,updatedAt:fresh.updated_at});
+  cloudConflict=false;displayWorkspace(data);
   return connectedStatus();
  });
 };
