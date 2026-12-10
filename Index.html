@@ -89,6 +89,9 @@ button,select,input{font:inherit;color:inherit}
 .row{background:var(--sf);border:1px solid var(--ln);border-left:5px solid var(--st,var(--ln));border-radius:10px;padding:10px 14px;margin-bottom:8px}
 .row .no{color:var(--mut);font-variant-numeric:tabular-nums}
 .nm b{display:block;font-weight:600;overflow-wrap:anywhere}.nm small{color:var(--mut)}
+.nm .worker-name{display:block;text-align:left;font-weight:600;overflow-wrap:anywhere}
+.worker-name-editor label{display:grid;gap:4px;margin:10px 0}
+.worker-name-editor input{width:100%;padding:7px;font:inherit;color:var(--ink);background:var(--sf);border:1px solid var(--ln);border-radius:6px}
 .t{font-weight:600;font-variant-numeric:tabular-nums}
 .t.ok{color:var(--ok)}.t.wn{color:var(--wn)}.t.ms{color:var(--ms);font-weight:500}.t.md{color:var(--md)}
 .pill{display:inline-block;border-radius:6px;padding:1px 8px;margin:0 6px 4px 0;font-size:.85rem;font-weight:500}
@@ -503,19 +506,229 @@ try{G=JSON.parse(localStorage.getItem('scan-groups')||'{}')||{}}catch(e){G={};ca
 function saveG(){try{if(cloudWorkspace)queueCloudSave(workspaceData());else{localStorage.setItem('scan-groups',JSON.stringify(G));localStorage.setItem('scan-types',JSON.stringify(TY));localStorage.setItem('scan-wages',JSON.stringify(W));localStorage.setItem('scan-roster',JSON.stringify(R));localStorage.setItem('scan-days',JSON.stringify(DAYS));localStorage.setItem('scan-sites',JSON.stringify(SN));localStorage.setItem('scan-rules',JSON.stringify(FR))}canStore=true}catch(e){canStore=false}$('gwarn').style.display=canStore?'none':'block'}
 /* worker โหลดเป็น script ธรรมดา (window.pdfjsWorker) และไม่ตั้ง workerSrc เพื่อไม่ให้สร้าง Worker ข้ามโดเมน */
 
-async function readLines(file){
- const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
- const out=[];let N=0;
- for(let p=1;p<=pdf.numPages;p++){
-  const tc=await(await pdf.getPage(p)).getTextContent();
-  const it=tc.items.filter(i=>i.str.trim()).map(i=>({x:i.transform[4],y:i.transform[5],s:i.str})).sort((a,b)=>b.y-a.y||a.x-b.x);
-  N+=it.length;let cur=[],y0=null;
-  const flush=()=>{if(cur.length)out.push(cur.sort((a,b)=>a.x-b.x).map(i=>i.s).join(' '));cur=[]};
-  it.forEach(i=>{if(y0!==null&&Math.abs(i.y-y0)>4){flush()}if(!cur.length)y0=i.y;cur.push(i)});
-  flush();
+const thaiMark=/^[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]+$/;
+const thaiBase=/^[\u0E01-\u0E2E][\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]*$/;
+const thaiText=/\p{Script=Thai}/u;
+const cleanPdfText=text=>text.replace(/[\u0000-\u0008\u000E-\u001F\u007F\u200B\uFEFF]/g,'');
+
+function pdfPageLines(items){
+ const parts=items.filter(item=>item.str).map(item=>({
+  x:item.transform[4],y:item.transform[5],text:cleanPdfText(item.str),
+  width:Math.abs(item.width)||0,height:Math.abs(item.height)||Math.hypot(item.transform[2],item.transform[3])
+ })).filter(part=>part.text.trim()).sort((a,b)=>b.y-a.y||a.x-b.x);
+ const rows=[],marks=[];
+ for(const part of parts){
+  if(thaiMark.test(part.text.trim())){marks.push(part);continue}
+  let row=rows.at(-1);
+  if(!row||row.y-part.y>4){row={y:part.y,parts:[]};rows.push(row)}
+  row.parts.push(part);
  }
- if(!N)throw new Error('NOTEXT');
+ for(const mark of marks){
+  let base=null,distance=Infinity;
+  for(const row of rows){
+   if(Math.abs(row.y-mark.y)>Math.max(4,mark.height))continue;
+   for(const part of row.parts){
+    const dy=Math.abs(part.y-mark.y),dx=mark.x-part.x;
+    if(!thaiBase.test(part.text)||dy>Math.max(4,part.height*.7)||dx< -1||dx>part.width+1)continue;
+    const score=dy+Math.abs(dx-part.width/2);
+    if(score<distance){base=part;distance=score}
+   }
+  }
+  if(base){
+   for(const char of mark.text.trim())if(!base.text.includes(char))base.text+=char;
+  }else{
+   const row=rows.find(row=>Math.abs(row.y-mark.y)<=4);
+   if(row)row.parts.push(mark);
+  }
+ }
+ return rows.map(({parts})=>parts.sort((a,b)=>a.x-b.x).reduce((line,part,index)=>{
+  if(!index)return part.text;
+  const prev=parts[index-1],left=prev.text.at(-1),right=part.text[0];
+  const gap=part.x-prev.x-prev.width;
+  const adjacent=gap>=-Math.min(prev.height,part.height)&&gap<=Math.min(prev.height,part.height)*.15&&prev.width>0;
+  const sameThai=thaiText.test(left)&&thaiText.test(right);
+  const sameText=sameThai||(/[A-Za-z]/.test(left)&&/[A-Za-z]/.test(right))||
+   (/^\d+$/.test(prev.text)&&/^\d+$/.test(part.text));
+  const join=(thaiText.test(left)&&thaiMark.test(part.text.trim()))||(adjacent&&sameText)||
+   (sameThai&&prev.width===0&&Math.abs(gap)<.25);
+  return line+(join?'':' ')+part.text;
+ },''));
+}
+
+// Adobe Glyph List names ordered by Thai Unicode code point, starting at U+0E01.
+const thaiGlyphNames=('kokai khokhai khokhuat khokhwai khokhon khorakhang ngongu chochan choching chochang soso chochoe yoying dochada topatak thothan thonangmontho thophuthao nonen dodek totao thothung thothahan thothong nonu bobaimai popla phophung fofa phophan fofan phosamphao moma yoyak rorua ru loling lu wowaen sosala sorusi sosua hohip lochula oang honokhuk paiyannoi saraa maihanakat saraaa saraam sarai saraii saraue sarauee sarau sarauu phinthu _ _ _ _ baht sarae saraae sarao saraaimaimuan saraaimaimalai lakkhangyao maiyamok maitaikhu maiek maitho maitri maichattawa thanthakhat nikhahit yamakkan fongman zero one two three four five six seven eight nine angkhankhu khomut')
+ .split(' ');
+const thaiGlyphCodes=new Map(thaiGlyphNames.flatMap((name,index)=>name==='_'?[]:[[name+'thai',0x0e01+index]]));
+
+function thaiGlyphText(name){
+ const codes=name.split('.')[0].split('_').map(part=>{
+  if(/^uni0e[0-9a-f]{2}$/i.test(part))return parseInt(part.slice(3),16);
+  return thaiGlyphCodes.get(part);
+ });
+ return codes.every(code=>code>=0x0e01&&code<=0x0e5b)?String.fromCharCode(...codes):'';
+}
+
+function quartzThaiGlyphs(bytes){
+ const decoder=new TextDecoder('ascii');
+ const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ const u16=offset=>view.getUint16(offset),u32=offset=>view.getUint32(offset);
+ const tables=new Map();
+ for(let i=0;i<u16(4);i++){
+  const at=12+i*16,offset=u32(at+8),length=u32(at+12);
+  if(offset+length<=bytes.length)tables.set(decoder.decode(bytes.subarray(at,at+4)),{offset,length});
+ }
+ const post=tables.get('post'),cmap=tables.get('cmap');
+ if(!post||!cmap||post.length<34||cmap.length<4||u32(post.offset)!==0x00020000)return new Map();
+ const glyphCount=u16(post.offset+32),indices=post.offset+34,end=post.offset+post.length;
+ const names=[];
+ for(let at=indices+glyphCount*2;at<end;){
+  const length=bytes[at++];
+  if(at+length>end)break;
+  names.push(decoder.decode(bytes.subarray(at,at+length)));
+  at+=length;
+ }
+ for(let i=0;i<u16(cmap.offset+2);i++){
+  const record=cmap.offset+4+i*8;
+  if(record+8>cmap.offset+cmap.length)break;
+  // Quartz simple fonts use a one-byte Macintosh cmap with a trimmed glyph index table.
+  if(u16(record)!==1||u16(record+2)!==0)continue;
+  const at=cmap.offset+u32(record+4);
+  if(at+10>cmap.offset+cmap.length||u16(at)!==6)continue;
+  const first=u16(at+6),count=u16(at+8);
+  if(at+10+count*2>cmap.offset+cmap.length||first+count>256)continue;
+  const glyphs=new Map();
+  for(let j=0;j<count;j++){
+   const id=u16(at+10+j*2);
+   if(id>=glyphCount||indices+id*2+2>end)continue;
+   const name=names[u16(indices+id*2)-258];
+   const text=name&&thaiGlyphText(name);
+   if(text)glyphs.set(first+j,text);
+  }
+  return glyphs;
+ }
+ return new Map();
+}
+
+function addMissingThaiMappings(cmap,glyphs){
+ if(!/begincodespacerange\s*<00>\s*<ff>\s*endcodespacerange/i.test(cmap)||!/\bendcmap\b/.test(cmap))return '';
+ const mapped=new Set();
+ for(const [,block] of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)){
+  for(const [,code] of block.matchAll(/<([a-f\d]{2})>\s*<[a-f\d]+>/gi))mapped.add(parseInt(code,16));
+ }
+ for(const [,block] of cmap.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)){
+  for(const [,first,last] of block.matchAll(/<([a-f\d]{2})>\s*<([a-f\d]{2})>\s*(?:<[a-f\d]+>|\[[^\]]*\])/gi)){
+   for(let code=parseInt(first,16);code<=parseInt(last,16);code++)mapped.add(code);
+  }
+ }
+ const lines=[];
+ for(const [code,text] of glyphs){
+  if(mapped.has(code))continue;
+  const dest=Array.from(text,ch=>ch.charCodeAt(0).toString(16).padStart(4,'0')).join('');
+  lines.push('<'+code.toString(16).padStart(2,'0')+'> <'+dest+'>');
+ }
+ if(!lines.length)return '';
+ const blocks=[];
+ for(let first=0;first<lines.length;first+=100){
+  const rows=lines.slice(first,first+100);
+  blocks.push(rows.length+' beginbfchar\n'+rows.join('\n')+'\nendbfchar\n');
+ }
+ return cmap.replace(/\bendcmap\b/,blocks.join('')+'endcmap');
+}
+
+let pdfLibLoad;
+function loadPdfLib(){
+ if(!pdfLibLoad)pdfLibLoad=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  script.src='https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';
+  script.integrity='sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI';
+  script.crossOrigin='anonymous';
+  script.onload=()=>resolve(window.PDFLib);
+  script.onerror=()=>{script.remove();pdfLibLoad=null;reject(Error('PDF font decoder unavailable'))};
+  document.head.append(script);
+ });
+ return pdfLibLoad;
+}
+async function repairQuartzPdf(bytes){
+ const {PDFDocument,PDFDict,PDFName,PDFRawStream,decodePDFRawStream}=await loadPdfLib();
+ const doc=await PDFDocument.load(bytes,{updateMetadata:false});
+ const key=PDFName.of,decoder=new TextDecoder('ascii');
+ let repaired=false;
+ for(const [,font] of doc.context.enumerateIndirectObjects()){
+  if(!(font instanceof PDFDict)||font.get(key('Subtype'))?.toString()!=='/TrueType'||font.has(key('Encoding')))continue;
+  try{
+   const unicode=font.lookupMaybe(key('ToUnicode'),PDFRawStream);
+   const descriptor=font.lookupMaybe(key('FontDescriptor'),PDFDict);
+   const embedded=descriptor?.lookupMaybe(key('FontFile2'),PDFRawStream);
+   if(!unicode||!embedded)continue;
+   const glyphs=quartzThaiGlyphs(decodePDFRawStream(embedded).decode());
+   if(!glyphs.size)continue;
+   const cmap=addMissingThaiMappings(decoder.decode(decodePDFRawStream(unicode).decode()),glyphs);
+   if(!cmap)continue;
+   font.set(key('ToUnicode'),doc.context.register(doc.context.flateStream(cmap)));
+   repaired=true;
+  }catch{continue}
+ }
+ return repaired?doc.save({useObjectStreams:false,addDefaultPage:false}):null;
+}
+
+async function readLines(file){
+ let pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise;
+ const metadata=await pdf.getMetadata().catch(()=>null);
+ if(/Quartz PDFContext/i.test(metadata?.info?.Producer||'')){
+  const repaired=await repairQuartzPdf(await file.arrayBuffer()).catch(()=>null);
+  if(repaired){
+   const original=pdf;
+   try{pdf=await pdfjsLib.getDocument({data:repaired,isEvalSupported:false}).promise}catch{pdf=original}
+   if(pdf!==original)await original.destroy();
+  }
+ }
+ const out=[];
+ try{
+  for(let p=1;p<=pdf.numPages;p++){
+   const tc=await(await pdf.getPage(p)).getTextContent();
+   out.push(...pdfPageLines(tc.items));
+  }
+ }finally{await pdf.destroy()}
+ if(!out.length)throw new Error('NOTEXT');
  return out;
+}
+function normalizeWorkerName(name){
+ return cleanPdfText(String(name??'')).normalize('NFC')
+  .replace(/([\u0E01-\u0E5B])\s+(?=[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E])/g,'$1')
+  .replace(/([\u0E48-\u0E4B])([\u0E31\u0E34-\u0E3A])/g,'$2$1')
+  .replace(/\u0E4D([\u0E48-\u0E4B]?)\s*\u0E32/g,'$1\u0E33')
+  .replace(/\s+/g,' ').trim();
+}
+function workerNameQuality(name){
+ if(!/\p{L}/u.test(name))return 0;
+ const fallback=/[\uFFFD\p{Co}\uD800-\uDFFF]/u.test(name)||
+  /\p{Script=Thai}[A-Z?]+\p{Script=Thai}/u.test(name);
+ return fallback?1:2;
+}
+function addsThaiMarks(candidate,current){
+ if(candidate.length<=current.length||!current)return false;
+ let index=0;
+ for(const char of candidate){
+  if(char===current[index])index++;
+  else if(!thaiMark.test(char))return false;
+ }
+ return index===current.length;
+}
+function rosterWorkerName(key,id){
+ return normalizeWorkerName(R[key]?.[id]?.n)||id;
+}
+function mergeWorkerRecord(previous,incoming,preferIncoming=false){
+ const current=normalizeWorkerName(previous?.n),candidate=normalizeWorkerName(incoming.n);
+ const currentQuality=workerNameQuality(current),nextQuality=workerNameQuality(candidate);
+ const moreComplete=nextQuality===2&&addsThaiMarks(candidate,current);
+ const useCandidate=incoming.nameEdited?(!previous?.nameEdited||preferIncoming):
+  !previous?.nameEdited&&(nextQuality>currentQuality||moreComplete||preferIncoming&&nextQuality===currentQuality);
+ const nameEdited=useCandidate?incoming.nameEdited:previous?.nameEdited;
+ const latest=(isoOf(incoming.l)||'')>=(isoOf(previous?.l)||'')?incoming.l:previous.l;
+ const record={...previous,...incoming,n:(useCandidate?candidate:current)||candidate,l:latest};
+ if(nameEdited)record.nameEdited=true;
+ else delete record.nameEdited;
+ return record;
 }
 function parse(lines){
  const re=/(\d{1,4})\s+(\d{5,10})\s+(.+?)\s+(\d{2})-(\d{2})-(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?/;
@@ -527,7 +740,10 @@ function parse(lines){
   const k=m[2]+m[4]+m[5]+m[6]+m[7]+m[8]+(m[9]||'');
   if(seen.has(k))return;seen.add(k);
   const t=T(+m[7],+m[8],+(m[9]||0));date=date||m[4]+'-'+m[5]+'-'+m[6];
-  const p=people.get(m[2])||{id:m[2],name:m[3].trim(),t:[]};p.t.push(t);people.set(m[2],p);
+  const name=normalizeWorkerName(m[3]);
+  const p=people.get(m[2])||{id:m[2],name,t:[]};
+  if(workerNameQuality(name)>workerNameQuality(p.name)||addsThaiMarks(name,p.name))p.name=name;
+  p.t.push(t);people.set(m[2],p);
  });
  return{site:site||findSite(lines),cnt,date,people:[...people.values()]};
 }
@@ -575,7 +791,7 @@ function zones(){
 function rowHtml(p,i){
  const col={ok:'var(--ok)',wn:'var(--wn)',ms:'var(--ms)',md:'var(--md)'}[p.st];
  return `<div class="row" style="--st:${col}"><span class="no">${i+1}</span>
- <div class="nm"><b>${esc(p.name)}</b><small>รหัส ${esc(p.id)}</small>
+ <div class="nm"><button type="button" class="lnk worker-name" data-edit-worker-name="${esc(p.id)}" aria-label="แก้ชื่อ ${esc(p.name)}">${esc(p.name)}</button><small>รหัส ${esc(p.id)}</small>
  <div class="grp" role="group" aria-label="กลุ่มงานของ ${esc(p.name)}">${GR.map(g=>`<button class="gb" style="--gc:${gcol(g[0])[0]};--gt:${gcol(g[0])[1]}" data-id="${esc(p.id)}" data-g="${g[0]}" aria-pressed="${G[p.id]===g[0]}">${g[1]}</button>`).join('')}</div>
  <label class="wg">ค่าแรง/วัน <input type="number" min="0" step="1" inputmode="decimal" data-w="${esc(p.id)}" value="${dailyWage(p.id)??''}" placeholder="ใส่ค่าแรง"></label>
  <button type="button" class="btn scan-remove" data-remove-scan="${esc(p.id)}">ลบสแกนวันนี้</button></div>
@@ -623,15 +839,25 @@ function clearScanResult(){
  HS.site=planScanKey();HS.pid='';histRender();
 }
 function show(parsed,rk=planScanKey(),save=true,inline=false){
+ const buildingName=rk?buildingNameForScan(rk):parsed.site;
+ if(save&&rk){
+  const roster={...R[rk]}, scans={};
+  for(const person of parsed.people){
+   roster[person.id]=mergeWorkerRecord(roster[person.id],{n:person.name,l:parsed.date});
+   scans[person.id]=person.t;
+  }
+  const iso=isoOf(parsed.date);
+  const days=iso?{...DAYS,[rk]:{...DAYS[rk],[iso]:scans}}:DAYS;
+  const sites=iso?{...SN,[rk]:buildingName||rk}:SN;
+  if(!commitScanChanges({days,rosters:{...R,[rk]:roster},sites}))return;
+ }
  if(inline)$('hday').append($('res'));
  else $('scanResultHome').after($('res'));
  $('again').textContent=inline?'ปิดรายละเอียด':'เลือกไฟล์ใหม่';
- const rows=parsed.people.map(analyse);
- const buildingName=rk?buildingNameForScan(rk):parsed.site;
- if(save&&rk){R[rk]=R[rk]||{};parsed.people.forEach(p=>{R[rk][p.id]={n:p.name,l:parsed.date}});
-  const iso=isoOf(parsed.date);
-  if(iso){DAYS[rk]=DAYS[rk]||{};const o={};parsed.people.forEach(p=>{o[p.id]=p.t});DAYS[rk][iso]=o;SN[rk]=buildingName||rk}
-  saveG()}
+ const rows=parsed.people.map(person=>analyse({...person,
+  name:R[rk]?.[person.id]?.n?rosterWorkerName(rk,person.id):normalizeWorkerName(person.name)||person.id,
+  fileName:save?person.name:person.fileName
+ }));
  D={...parsed,site:buildingName,siteKey:rk,rows};filt='all';gfilt='all';$('gwarn').style.display=canStore?'none':'block';
  $('site').textContent=buildingName||'ไม่ระบุอาคาร';
  $('dt').textContent='ข้อมูลการลงเวลาวันที่ '+thDate(parsed.date);
@@ -641,6 +867,38 @@ function show(parsed,rk=planScanKey(),save=true,inline=false){
  HS.site=rk;HS.pid='';
  chips();render();$('res').style.display='block';histRender();
  if(save)$('res').scrollIntoView({behavior:'smooth'});
+}
+function editWorkerName(id){
+ const key=D.siteKey,person=D.rows.find(row=>row.id===id);
+ if(!key||!person)return;
+ const fileName=normalizeWorkerName(person.fileName);
+ const offerFile=workerNameQuality(fileName)===2&&fileName!==person.name;
+ const dialog=document.createElement('dialog');
+ dialog.className='crew-dialog worker-name-editor';
+ dialog.setAttribute('aria-label','แก้ชื่อคนงาน');
+ dialog.innerHTML='<form><h2>แก้ชื่อคนงาน</h2><small>รหัส '+esc(id)+' · '+esc(D.site)+'</small>'+
+  '<label>ชื่อคนงาน <input name="workerName" required autofocus></label>'+
+  (offerFile?'<button type="button" data-use-file-name>ใช้ชื่อจากไฟล์ · '+esc(fileName)+'</button>':'')+
+  '<footer><button type="button" data-close>ยกเลิก</button><button type="submit" class="crew-save">บันทึกชื่อ</button></footer></form>';
+ const form=dialog.querySelector('form'),input=form.elements.workerName;
+ input.value=person.name===id?'':person.name;
+ dialog.querySelector('[data-close]').onclick=()=>dialog.close();
+ if(offerFile)dialog.querySelector('[data-use-file-name]').onclick=()=>{input.value=fileName;input.focus()};
+ input.oninput=()=>input.setCustomValidity('');
+ form.onsubmit=event=>{
+  event.preventDefault();
+  const n=normalizeWorkerName(input.value);
+  if(!workerNameQuality(n)){input.setCustomValidity('กรุณากรอกชื่อคนงานให้ครบ');input.reportValidity();return}
+  const roster={...R[key],[id]:{l:D.date,...R[key]?.[id],n,nameEdited:true}};
+  if(!commitScanChanges({rosters:{...R,[key]:roster}}))return;
+  D.rows=D.rows.map(row=>row.id===id?{...row,name:n}:row);
+  dialog.close();
+  render();histRender();
+  $('list').querySelector('[data-edit-worker-name="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});
+ };
+ document.body.append(dialog);
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ dialog.showModal();
 }
 async function handle(file){
  const m=$('msg');m.textContent='';
@@ -679,6 +937,8 @@ $('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)
 $('q').addEventListener('input',render);$('srt').addEventListener('change',render);
 $('gchips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;gfilt=b.dataset.gk;chips();render()});
 $('list').addEventListener('click',e=>{
+ const edit=e.target.closest('[data-edit-worker-name]');
+ if(edit){editWorkerName(edit.dataset.editWorkerName);return}
  const remove=e.target.closest('[data-remove-scan]');
  if(remove){removeDailyScan(remove.dataset.removeScan);return}
  const b=e.target.closest('.gb');if(!b)return;
@@ -803,7 +1063,7 @@ $('pdf').onclick=exportPdf;
 /* ---------- ไม่พบการสแกน (จากรายชื่อที่จำไว้) ---------- */
 function absList(){
  const r=R[D.siteKey]||{},here=new Set(D.rows.map(p=>p.id));
- return Object.keys(r).filter(id=>!here.has(id)&&(gfilt==='all'||(G[id]||'none')===gfilt)).map(id=>({id,name:r[id].n,last:r[id].l})).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+ return Object.keys(r).filter(id=>!here.has(id)&&(gfilt==='all'||(G[id]||'none')===gfilt)).map(id=>({id,name:rosterWorkerName(D.siteKey,id),last:r[id].l})).sort((a,b)=>a.name.localeCompare(b.name));
 }
 function absRender(){
  const el=$('abs');if(!D){return}
@@ -863,7 +1123,7 @@ function parseWage(lines){
   const t=l.replace(/\s+/g,'');
   if(/แรง.*รวม$/.test(t)&&!/\.\d{2}/.test(t)&&li>0){const ti=lines[li-1];if(ti&&!/[:\/]/.test(ti)&&!/\d{2,}/.test(ti)&&/าง/.test(ti)){cat=catOf(ti,secN);secN++}}
   const r=l.match(/^(\d{1,3})\s+(\d{6,8})\s+(.+?)\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s*$/);
-  if(r&&cat){const w=parseFloat(r[4].replace(/,/g,'')),tot=parseFloat(r[5].replace(/,/g,''));rows.push({id:r[2],name:r[3].replace(/^(นางสาว|นาย|นาง)\s*/,'').trim(),cat,w,tot,days:w?Math.round(tot/w*2)/2:0})}
+  if(r&&cat){const w=parseFloat(r[4].replace(/,/g,'')),tot=parseFloat(r[5].replace(/,/g,''));rows.push({id:r[2],name:normalizeWorkerName(r[3]).replace(/^(นางสาว|นาย|นาง)\s*/,'').trim(),cat,w,tot,days:w?Math.round(tot/w*2)/2:0})}
  });
  const seen=new Set();
  return{site:site||findSite(lines),from,to,rows:rows.filter(r=>!seen.has(r.id)&&seen.add(r.id))};
@@ -907,7 +1167,10 @@ function wapply(upd){
  WP.rows.forEach(r=>{
   const wageKey=wageStorageKey(r.id,key),o=wageEntry(r.id,key);
   if(!o){W[wageKey]={w:r.w,at};a++}else if(upd&&o.w!==r.w){W[wageKey]={...o,h:[...(o.h||[]),[eff,o.w]],w:r.w,at};u++}else if(o.w===r.w&&!W[wageKey]){W[wageKey]={...o}}
-  if(key){R[key]=R[key]||{};if(!R[key][r.id])R[key][r.id]={n:r.name,l:at||'-'}}
+  if(key){
+   R[key]=R[key]||{};
+   R[key][r.id]=mergeWorkerRecord(R[key][r.id],{n:r.name,l:R[key][r.id]?.l||at||'-'});
+  }
   if(typ&&!G[r.id]){const k=catKey(r.cat);if(k){G[r.id]=k;t++}}
  });
  saveG();$('wprev').hidden=true;
@@ -929,11 +1192,11 @@ const fk=n=>n>=1000?(n/1000).toFixed(1).replace(/\.0$/,'')+'k':fmt(n);
 function catOf(title,n){const t=title.replace(/\s+/g,'');if(/ไฟ/.test(t))return'ไฟฟ้า';if(/ประปา|สุขา/.test(t))return'ประปา';if(/กลาง/.test(t))return'ส่วนกลาง';if(/อส|ก่อ/.test(t))return'ก่อสร้าง';return['ไฟฟ้า','ประปา','ส่วนกลาง','ก่อสร้าง'][n]||''}
 let HS={site:'',ym:'',type:'all',pid:''};
 function monthCalc(key,ym){
- const days=DAYS[key]||{},rn=R[key]||{},ppl={};
+ const days=DAYS[key]||{},ppl={};
  Object.keys(days).filter(d=>d.startsWith(ym)).sort().forEach(iso=>{
   const dd=days[iso];
   Object.keys(dd).forEach(id=>{
-   const nm=(rn[id]||{}).n||id,a=analyse({id,name:nm,t:dd[id]}),f=FR[a.st],r=rateOn(id,iso,key),pay=r==null?null:f*r;
+   const nm=rosterWorkerName(key,id),a=analyse({id,name:nm,t:dd[id]}),f=FR[a.st],r=rateOn(id,iso,key),pay=r==null?null:f*r;
    const p=ppl[id]=ppl[id]||{id,name:nm,n:0,eq:0,cnt:{ok:0,wn:0,ms:0,md:0},pay:0,nr:0,d:{}};
    p.n++;p.eq+=f;p.cnt[a.st]++;if(pay==null)p.nr++;else p.pay+=pay;
    p.d[iso]={st:a.st,f,pay,fl:a.fl};
@@ -985,9 +1248,9 @@ function histRender(){
  ${Object.keys(p.d).sort().filter(i=>p.d[i].st!=='ok').map(i=>`<div class="ar"><span><b>${+i.slice(8)} ${MON[+i.slice(5,7)-1]}</b> <small>${p.d[i].fl.map(x=>esc(x[1])).join(' · ')}</small></span></div>`).join('')}`:'';
 }
 function openDay(iso,focusCalendar=false){
- const dd=DAYS[HS.site]?.[iso]||{},rn=R[HS.site]||{};
+ const dd=DAYS[HS.site]?.[iso]||{};
  const top=$('hcal').getBoundingClientRect().top;
- show({site:SN[HS.site]||'',cnt:null,date:dispOf(iso),people:Object.keys(dd).map(id=>({id,name:rn[id]?.n||id,t:dd[id]}))},HS.site,false,true);
+ show({site:SN[HS.site]||'',cnt:null,date:dispOf(iso),people:Object.keys(dd).map(id=>({id,name:rosterWorkerName(HS.site,id),t:dd[id]}))},HS.site,false,true);
  window.scrollBy(0,$('hcal').getBoundingClientRect().top-top);
  if(focusCalendar)$('hcal').querySelector(`[data-day="${iso}"]`)?.focus({preventScroll:true});
 }
@@ -1003,7 +1266,7 @@ function removeDailyScan(id){
  if(roster[id]?.l===date){
   const last=Object.keys(days).filter(day=>Object.hasOwn(days[day],id)).sort().at(-1);
   if(last)roster[id]={...roster[id],l:dispOf(last)};
-  else if(wageEntry(id,key))roster[id]={...roster[id],l:'-'};
+  else if(roster[id].nameEdited||wageEntry(id,key))roster[id]={...roster[id],l:'-'};
   else delete roster[id];
  }
  if(!commitScanChanges({days:{...DAYS,[key]:days},rosters:{...R,[key]:roster}}))return;
@@ -1072,7 +1335,10 @@ function applyBk(replace){
   Object.assign(G,b.G||{});
   (b.TY||[]).forEach(t=>{const e=TY.find(x=>x.k===t.k);if(e){e.l=t.l;e.i=t.i}else TY.push(t)});
   Object.assign(W,b.W||{});Object.assign(SN,b.SN||{});FR={...FR,...(b.FR||{})};
-  Object.keys(b.R||{}).forEach(k=>{R[k]=Object.assign(R[k]||{},b.R[k])});
+  for(const [key,people] of Object.entries(b.R||{})){
+   const roster=R[key]||={};
+   for(const [id,person] of Object.entries(people))roster[id]=mergeWorkerRecord(roster[id],person,true);
+  }
   Object.keys(b.DAYS||{}).forEach(k=>{DAYS[k]=Object.assign(DAYS[k]||{},b.DAYS[k])});
  }
  BK=null;registerScanBuildings();syncT();saveG();tmRender();renderScanBuildings();clearScanResult();
@@ -1718,8 +1984,7 @@ function moveScans(source,to,preferSource){
   destinationDays[date]=merged;
  }
  for(const [id,person] of Object.entries(sourceRoster)){
-  const existing=destinationRoster[id];
-  if(!existing||(isoOf(person.l)||'')>(isoOf(existing.l)||''))destinationRoster[id]=person;
+  destinationRoster[id]=mergeWorkerRecord(destinationRoster[id],person);
  }
  const scopedRates=scopedBuildingWages([source]);
  for(const [key] of scopedRates)sourceWorkers.add(key.slice(key.lastIndexOf('|')+1));
@@ -2393,7 +2658,7 @@ function setup(){
 function latest(key,d=date){for(const k of Object.keys(p().days).filter(k=>k<=d).sort().reverse()){if(day(k)[key]!==undefined&&day(k)[key]!=='')return day(k)[key]}return ''}
 let workerSummaryMonth='',workerSummarySearch='';
 function workerActivity(ym){
- const scanDays=DAYS[site]||{},roster=R[site]||{};
+ const scanDays=DAYS[site]||{};
  const workers=new Map(),jobNames=new Map();
  for(const group of plannerInstallments()){
   group.jobs.forEach((name,i)=>jobNames.set(group.n+'.'+(i+1),name));
@@ -2410,7 +2675,7 @@ function workerActivity(ym){
   for(const [id,times] of Object.entries(records)){
    const person=ensure(id,d);
    if(!matches(d))continue;
-   const result=analyse({id,name:roster[id]?.n||id,t:times});
+   const result=analyse({id,name:rosterWorkerName(site,id),t:times});
    person.scans++;
    if(result.fl.some(([kind,label])=>kind==='wn'&&(label.startsWith('สายเช้า')||label.includes('(หลังเวลา)'))))person.late++;
   }
@@ -2428,7 +2693,7 @@ function workerActivity(ym){
   }
  }
  return [...workers.values()].filter(person=>person.scans||person.jobs.size||reportedDays.some(d=>d>=person.first)).map(person=>({
-  ...person,name:roster[person.id]?.n||person.id,
+  ...person,name:rosterWorkerName(site,person.id),
   missing:reportedDays.filter(d=>d>=person.first&&!Object.hasOwn(scanDays[d],person.id)).length,
   jobs:[...person.jobs].map(([id,days])=>({id,name:jobNames.get(id)||id,count:days.size})),
   days:new Set([...person.jobs.values()].flatMap(days=>[...days])).size
@@ -3014,7 +3279,7 @@ function renderCrew(){
  dialog.innerHTML=`<header><button type="button" class="crew-close" aria-label="ปิด">×</button><small>จัดคนลงงาน · ${value(d)}</small><h2>${value(id)} ${value(job.name)}</h2></header>
  <label>หน่วยงานสแกน <select class="crew-site">${[...sites].map(s=>`<option value="${value(s)}" ${s===key?'selected':''}>${value(buildingNameForScan(s))}</option>`).join('')}</select></label>
  <div class="crew-list">${[...groups].map(([type,workers])=>`<h3>${value(type)}</h3>${workers.map(worker=>{
-  const entry=key+'|'+worker,a=saved[entry]||{}, name=R[key]?.[worker]?.n||worker;
+  const entry=key+'|'+worker,a=saved[entry]||{}, name=rosterWorkerName(key,worker);
   const slots=['am','pm'].map((slot,i)=>{
    const other=assignmentInOtherBuilding(worker,d,slot);
    const checked=!clearAll&&a[slot]===id, locked=!checked&&(other||!Object.hasOwn(roster,worker));
@@ -3069,7 +3334,7 @@ function saveCrew(){
   if(el.checked){
    if(key!==planScanKey()||!Object.hasOwn(DAYS[key]?.[d]||{},worker)){alert('ยังไม่มีสแกนของคนนี้ในอาคารและวันที่เลือก');return}
    const pay=rateOn(worker,d,key),struct=G[worker]==='st'||GS[G[worker]]==='โครงสร้าง';
-   if(struct&&pay==null){alert('กรอกค่าแรงก่อนจัดคนโครงสร้าง '+(R[key]?.[worker]?.n||worker));return}
+   if(struct&&pay==null){alert('กรอกค่าแรงก่อนจัดคนโครงสร้าง '+rosterWorkerName(key,worker));return}
    if(assignmentInOtherBuilding(worker,d,slot)){alert('ช่วงเวลานี้ถูกจัดลงอาคารอื่นแล้ว');return}
    a[slot]=id;a.half=(pay||0)/2;a.struct=struct;
   }else if(a[slot]===id)a[slot]='';
