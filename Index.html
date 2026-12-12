@@ -237,11 +237,57 @@ button,select,input{font:inherit;color:inherit}
 #planner .report-task-value{padding:1px 2px;border:0;border-radius:2px;max-width:100%;background:transparent;color:inherit;font:inherit;text-decoration:underline dotted;text-underline-offset:2px;overflow-wrap:anywhere}
 .report-task-editor label{display:grid;gap:3px;margin:7px 0}
 .report-cost-controls{margin-top:8px}
+.report-export-controls{margin-top:10px}
+#reportExportStatus{margin:6px 0 0}
+#reportExportStatus:empty{display:none}
+.report-message{width:min(760px,calc(100vw - 24px));margin:auto}
+.report-message h2{margin:0 0 4px}
+.report-message p{margin:6px 0 10px}
+.report-message-panes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.report-message-options{min-width:0;margin:0;padding:8px 10px;border:1px solid var(--ln);border-radius:6px}
+.report-message-options label{display:flex;align-items:flex-start;gap:7px;padding:5px 0;cursor:pointer}
+.report-message-options input{flex:none;margin:4px 0 0}
+.report-message-list{max-height:34dvh;overflow:auto;overflow-wrap:anywhere}
+.report-message-preview{display:grid;gap:4px;min-width:0}
+.report-message-preview textarea{width:100%;min-height:190px;padding:8px;border:1px solid var(--ln);border-radius:6px;resize:vertical;
+ background:var(--sf);color:var(--ink);font:inherit}
+.report-image-stage{position:fixed;left:-12000px;top:0;pointer-events:none}
+.report-image-body{--report-fixed:228px!important;--report-day:26px!important;--report-row:36px!important;
+ --report-pay:82px;--report-qty:68px;--report-count:52px;--report-pct:56px;--image-padding:16px;
+ width:calc(var(--report-fixed) + var(--report-pay) + var(--report-qty) + var(--report-count) + var(--report-pct) +
+  var(--report-days)*var(--report-day) + 2*var(--image-padding));padding:var(--image-padding);background:#fff;color:#181818}
+.report-image-body h2{margin:0 0 6px;font-size:21px}
+.report-image-body .scrollplan{overflow:visible}
+.report-image-body .calendar{width:100%;border-collapse:collapse}
+.report-image-body .calendar .date-col{width:var(--report-day)}
+.report-image-body .calendar tr th{background:#f0f3f1}
+.report-image-body .calendar tr.report-group th{text-align:left}
+.report-image-body .calendar .report-frozen{position:static;box-shadow:none}
+.report-image-body .calendar .daily-pay td{position:relative;height:62px;writing-mode:horizontal-tb}
+.report-image-body .daily-pay td>span{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(90deg)}
+.report-image-body .report-foot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:12px;margin-top:12px}
+@media(max-width:600px){
+ .report-message{padding:12px}
+ .report-message-panes{grid-template-columns:1fr}
+ .report-message-list{max-height:22dvh}
+ .report-message-preview textarea{min-height:125px}
+}
+@media print{.report-image-stage,.report-message{display:none!important}}
 .report-task-editor input,.report-task-editor select{width:100%;min-width:0;font:inherit}
 .worker-summary th[scope="row"] small{display:block;font-weight:400}
 .worker-summary{min-width:580px}
 .calendar .claim-day{box-shadow:inset 2px 0 #8165ac;background:#eee6fb;font-weight:700}
 .calendar .claim-day small{display:block;font-size:8px}
+.calendar .report-claim-row>td{height:64px;border-color:transparent;padding:0}
+.report-claim-anchor{position:relative}
+.report-claim-callout{position:absolute;top:6px;left:6px;box-sizing:border-box;width:194px;padding:5px 8px;
+ border:1px solid #a296bc;border-radius:5px;background:#f7f3fc;color:#483460;text-align:left;font-size:11px;line-height:1.35}
+.report-claim-before .report-claim-callout{left:auto;right:calc(100% + 6px)}
+.report-claim-callout strong{display:block;color:#593080}
+@media print{
+ #pReport .report-claim-row>td{height:15mm}
+ #pReport .report-claim-callout{top:1.2mm;width:45mm;padding:1mm 1.5mm;font-size:7.5pt}
+}
 #planner .budget-link{padding:0 2px;border:0;border-radius:2px;color:#165943;background:transparent;font:inherit;text-decoration:underline dotted;max-width:100%;overflow-wrap:anywhere}
 .calendar .wage-mark{font-size:var(--pay-font);display:block;width:100%;height:1.3em;margin:auto;fill:#9b2927}
 .calendar .daily-pay td{writing-mode:vertical-rl;white-space:nowrap;font-size:var(--pay-font);line-height:1.2;padding:4px 0;text-align:center}
@@ -281,10 +327,13 @@ button,select,input{font:inherit;color:inherit}
 }
 .wage-status .status-side{width:27%;background:#fae6d6;font-weight:600}
 .wage-status tr>*:last-child{width:24%}
-.wage-status .status-budget{background:#fff2cc}
-.wage-status .status-spent{background:#dae4f4}
-.wage-status .status-percent{background:#e2efda}
-.wage-status .status-meta,.wage-status .status-note{background:#ebebeb}
+.wage-status tr{background:var(--status-fill)}
+.wage-status .status-budget{--status-fill:#fff2cc}
+.wage-status .status-spent{--status-fill:#dae4f4}
+.wage-status .status-percent{--status-fill:#e2efda}
+.wage-status .status-meta,.wage-status .status-note{--status-fill:#ebebeb}
+.report-image-body .wage-status tr{background:transparent}
+.report-image-body .wage-status tr>:not(.status-side){background:var(--status-fill)}
 #planner .wage-status .status-cell{
  display:block;width:100%;padding:3px 1px;border:0;border-radius:2px;
  background:transparent;color:inherit;font:inherit;font-weight:600;
@@ -1434,24 +1483,22 @@ async function copyLaborPrompt(){
   'คัดลอกแล้ว นำไปวางใน ChatGPT พร้อมแนบ Excel หรือ PDF ค่าแรง');
 }
 
-async function copyPlannerPrompt(prompt,status,fallback,message){
+async function copyPlainText(text,fallback){
  try{
-  await navigator.clipboard.writeText(prompt);
-  fallback.hidden=true;
-  status.textContent=message;
+  await navigator.clipboard.writeText(text);
+  return true;
  }catch{
   fallback.hidden=false;
-  fallback.value=prompt;
+  fallback.value=text;
+  fallback.focus({preventScroll:true});
   fallback.select();
-  let copied=false;
-  try{copied=document.execCommand('copy')}catch{}
-  if(copied){
-   fallback.hidden=true;
-   status.textContent=message;
-  }else{
-   status.textContent='เลือกข้อความให้แล้ว ใช้คำสั่งคัดลอกของอุปกรณ์';
-  }
+  try{return document.execCommand('copy')}catch{return false}
  }
+}
+async function copyPlannerPrompt(prompt,status,fallback,message){
+ const copied=await copyPlainText(prompt,fallback);
+ fallback.hidden=copied;
+ status.textContent=copied?message:'เลือกข้อความให้แล้ว ใช้คำสั่งคัดลอกของอุปกรณ์';
 }
 
 
@@ -2089,7 +2136,21 @@ const work=(a,b)=>dates(a,b).filter(d=>!isOff(d));
 const value=(v)=>esc(v??''), money=n=>Number(n).toLocaleString('th-TH',{maximumFractionDigits:2});
 function field(label,key,type='text',obj=cfg(),kind=''){return `<label>${label}<input data-field="${value(key)}" data-cost-kind="${kind}" type="${type}" ${type==='number'?((key.endsWith(':adjustment')?'':'min="0" ')+'step="any"'):''} value="${value(obj[key])}"></label>`}
 function assignments(d){return Object.values(day(d).people||{})}
-function costs(d){const ns=new Set(selected().map(c=>String(c.n)));return assignments(d).reduce((s,a)=>s+['am','pm'].filter(k=>a[k]&&ns.has(a[k].slice(0,a[k].lastIndexOf('.')))&&a.struct).length*Number(a.half||0),0)}
+function assignedLaborCost(d,installments){
+ let cost=null;
+ for(const person of assignments(d)){
+  if(!person.struct||person.half==null||person.half==='')continue;
+  const rate=Number(person.half);
+  if(!Number.isFinite(rate))continue;
+  for(const id of [person.am,person.pm]){
+   if(id&&installments.has(id.slice(0,id.lastIndexOf('.'))))cost=(cost??0)+rate;
+  }
+ }
+ return cost;
+}
+function costs(d,installments=new Set(selected().map(group=>String(group.n)))){
+ return assignedLaborCost(d,installments)??0;
+}
 
 function allocated(n){
  const contract=p().contract.find(c=>String(c.n)===String(n));
@@ -2109,18 +2170,23 @@ function summaryCosts(f){
 
 function forecast(d){
  const set=scoped(),cut=set.cut,base=Number(set.base||0),claim=set.claim;
+ const installments=new Set(selected().map(group=>String(group.n)));
  const recent=[];for(let k=d;recent.length<10;k=shift(k,-1))if(!isOff(k))recent.push(k);
- const confirmed=recent.filter(k=>day(k).closed);
- const avgLabor=confirmed.length===10?recent.reduce((s,k)=>s+costs(k),0)/10:null;
- const avgMachine=confirmed.length===10?recent.reduce((s,k)=>s+Number(day(k).machine||0),0)/10:null;
- const avg=avgLabor===null?null:avgLabor+avgMachine;
+ const laborSamples=[],machineSamples=[];
+ for(const k of recent){
+  const record=day(k),laborCost=assignedLaborCost(k,installments);
+  if(laborCost!==null||record.closed)laborSamples.push(laborCost??0);
+  if(record.closed||record.machine!=null&&record.machine!=='')machineSamples.push(Number(record.machine||0));
+ }
+ const average=samples=>samples.length?samples.reduce((sum,cost)=>sum+cost,0)/samples.length:null;
+ const avgLabor=average(laborSamples),avgMachine=average(machineSamples);
  const afterCut=Object.keys(p().days).filter(k=>k<=d&&(!cut||k>cut));
  const known=!cut||d>=cut,openingMachine=Number(set.openingMachine||0);
- const labor=known?base-openingMachine+afterCut.reduce((s,k)=>s+costs(k),0):null;
+ const labor=known?base-openingMachine+afterCut.reduce((s,k)=>s+costs(k,installments),0):null;
  const machine=known?openingMachine+afterCut.reduce((s,k)=>s+Number(day(k).machine||0),0):null;
  const actual=known?labor+machine:null;
  const remaining=claim?work(shift(d,1),claim).length:0;
- const canEstimate=claim&&claim>=d&&known&&(avg!==null||!remaining);
+ const canEstimate=claim&&claim>=d&&known&&(avgLabor!==null||!remaining);
  const laborEstimate=canEstimate?labor+(avgLabor||0)*remaining:null;
  const machineEstimate=canEstimate?machine+(avgMachine||0)*remaining:null;
  const estimate=canEstimate?laborEstimate+machineEstimate:null;
@@ -2128,7 +2194,7 @@ function forecast(d){
  const fullBudget=adjustment+selected().reduce((s,c)=>s+Number(cfg()['budget'+c.n]||0),0);
  const excluded=jobs().reduce((sum,{id})=>sum+(cfg()[id+'excludeLabor']?Math.round(Number(cfg()[id+'labor']||0)*100):0),0)/100;
  const budget=(Math.round(fullBudget*100)-Math.round(excluded*100))/100;
- return {actual,labor,machine,adjustment,avg,avgLabor,remaining,estimate,laborEstimate,machineEstimate,fullBudget,excluded,budget,count:confirmed.length}
+ return {actual,labor,machine,adjustment,avgLabor,remaining,estimate,laborEstimate,machineEstimate,fullBudget,excluded,budget,laborDays:laborSamples.length}
 }
 const asCents=amount=>Math.round(Number(amount||0)*100);
 function withSplitSettings(settings,split){
@@ -2814,11 +2880,12 @@ function statusDate(d){
  const [y,m,dd]=d.split('-');
  return `${dd}-${m}-${String(Number(y)+543).slice(-2)}`;
 }
-function statusTable(record,editing){
+function statusTable(record,editing,printing=false){
  const r=record;
  function cell(key,label,type,display){
   if(editing)return `<input name="${key}" aria-label="${label}" type="${type}" ${type==='number'?'min="0" step="0.01"':''} value="${value(r[key])}">`;
-  return `<button type="button" class="status-cell" data-status-key="${key}" aria-label="แก้ไข${label}">${value(display||'—')}</button>`;
+  const text=value(display||'—');
+  return printing?text:`<button type="button" class="status-cell" data-status-key="${key}" aria-label="แก้ไข${label}">${text}</button>`;
  }
  const baht=k=>r[k]!==''&&r[k]!=null?money(r[k])+' บาท':'—';
  return `<table class="wage-status" aria-label="ตารางชี้แจงค่าแรง"><tbody>
@@ -2829,10 +2896,10 @@ function statusTable(record,editing){
  <tr class="status-note"><th class="status-side">${cell('remark','หมายเหตุ','text',r.remark?'หมายเหตุ · '+r.remark:'หมายเหตุ')}</th><th>ถ้าชี้แจง</th><td>${cell('clarified','เปอร์เซ็นต์ถ้าชี้แจง','number',r.clarified!==''&&r.clarified!=null?Number(r.clarified).toFixed(2)+'%':'—')}</td></tr>
  </tbody></table>`;
 }
-function reportStatus(){
+function reportStatus(printing=false){
  const r=statusRecord();
  const old=r.legacy?`<details class="legacy-status"><summary>รายการชี้แจงเดิม</summary><table class="timeline">${r.legacy.split('\n').map(line=>`<tr>${line.split('|').map(t=>`<td>${value(t)}</td>`).join('')}</tr>`).join('')}</table></details>`:'';
- return `<div class="report-explanation"><h3>ตารางชี้แจงค่าแรง</h3>${statusTable(r,false)}${old}</div>`;
+ return `<div class="report-explanation"><h3>ตารางชี้แจงค่าแรง</h3>${statusTable(r,false,printing)}${old}</div>`;
 }
 function editStatus(key){
  const original=statusRecord(),existing=p().notes?.[date];
@@ -3056,6 +3123,128 @@ function reportLaborPercent(actual,budget){
  if(!(budget>0))return '—';
  return money(actual/budget*100)+'%';
 }
+function reportClaimRow(days,metaSpan,claim,currentForecast){
+ const index=days.indexOf(claim);
+ if(index<0)return '';
+ const atClaim=claim<date?forecast(claim):currentForecast;
+ let label;
+ if(atClaim.budget<=0)label='ระบุงบค่าแรงเพื่อคำนวณเปอร์เซ็นต์';
+ else if(atClaim.labor===null)label='วันเบิกอยู่ก่อนวันที่ตัดยอดค่าแรง';
+ else if(atClaim.laborEstimate===null)label='ยังไม่มีข้อมูลค่าแรงในช่วง 10 วันทำงานย้อนหลัง';
+ else label=(claim<date?'ค่าแรงสะสม ณ วันเบิก ':'ค่าแรงจะอยู่ที่ ')+reportLaborPercent(atClaim.laborEstimate,atClaim.budget);
+ const remaining=days.length-index;
+ return `<tr class="report-claim-row">
+  <td colspan="${metaSpan+index}"></td>
+  <td colspan="${remaining}" class="report-claim-anchor due ${remaining<=9?'report-claim-before':''}" data-claim-date="${value(claim)}">
+   <div class="report-claim-callout"><span>ถ้าเบิก ณ วันที่ ${thDate(dispOf(claim))}</span><strong>${label}</strong></div>
+  </td></tr>`;
+}
+function reportDayWork(){
+ const record=day(date),workers=new Set();
+ const jobsById=new Map(jobs().map(({id,name})=>[id,{id,name,workers:new Set()}]));
+ for(const [entry,assignment] of Object.entries(record.people||{})){
+  const worker=workerFromEntry(entry);
+  for(const slot of ['am','pm']){
+   const job=jobsById.get(assignment[slot]);
+   if(!job||!worker)continue;
+   workers.add(worker);
+   job.workers.add(worker);
+  }
+ }
+ return {
+  name:p().name,date:thDate(dispOf(date)),count:workers.size,
+  work:[...jobsById.values()].filter(job=>job.workers.size||Number(record['progress'+job.id])>0)
+   .map(job=>({id:job.id,name:job.name,count:job.workers.size}))
+ };
+}
+function openReportMessage(){
+ const report=reportDayWork(),dialog=document.createElement('dialog');
+ dialog.className='crew-dialog report-message';
+ dialog.setAttribute('aria-labelledby','report-message-title');
+ dialog.innerHTML=`<h2 id="report-message-title">ข้อความรายงานสำหรับ LINE</h2>
+  <p class="key">${value(report.name)} · ${value(report.date)} · งวดที่เลือกใน Report</p>
+  <div class="report-message-panes">
+   <fieldset class="report-message-options"><legend>จำนวนคนที่จะแสดง</legend>
+    <button type="button" data-report-toggle-counts>ซ่อนจำนวนคนทั้งหมด</button>
+    <label><input type="checkbox" data-report-total checked> แสดงจำนวนคนรวม</label>
+    <div class="report-message-list">${report.work.filter(job=>job.count).map(job=>
+     `<label><input type="checkbox" data-report-job="${value(job.id)}" checked>
+       <span>${value(job.id)} ${value(job.name)} · ${job.count} คน</span></label>`).join('')}</div>
+   </fieldset>
+   <label class="report-message-preview">ตัวอย่างข้อความ<textarea readonly></textarea></label>
+  </div>
+  <p class="key" role="status"></p>
+  <footer><button type="button" data-close-message>ปิด</button>
+   <button type="button" class="crew-save" data-copy-message>คัดลอกข้อความ</button></footer>`;
+ document.body.append(dialog);
+ const preview=dialog.querySelector('textarea'),status=dialog.querySelector('[role=status]');
+ const total=dialog.querySelector('[data-report-total]'),toggle=dialog.querySelector('[data-report-toggle-counts]');
+ const jobChoices=new Map([...dialog.querySelectorAll('[data-report-job]')].map(input=>[input.dataset.reportJob,input]));
+ const choices=[total,...jobChoices.values()];
+ function update(){
+  const lines=['รายงานการทำงาน · '+report.name,'วันที่ '+report.date];
+  if(total.checked)lines.push('จัดคนลงงานรวม '+report.count+' คน');
+  lines.push('',...report.work.map(job=>'• '+job.id+' '+job.name+(jobChoices.get(job.id)?.checked?' ('+job.count+' คน)':'')));
+  if(!report.work.length)lines.push('ไม่มีรายการงานที่บันทึกไว้ในวันนี้');
+  preview.value=lines.join('\n');
+  toggle.textContent=choices.some(input=>input.checked)?'ซ่อนจำนวนคนทั้งหมด':'แสดงจำนวนคนทั้งหมด';
+  status.textContent='';
+ }
+ toggle.onclick=()=>{
+  const show=!choices.some(input=>input.checked);
+  for(const input of choices)input.checked=show;
+  update();
+ };
+ dialog.addEventListener('change',update);
+ dialog.querySelector('[data-close-message]').onclick=()=>dialog.close();
+ dialog.querySelector('[data-copy-message]').onclick=async()=>{
+  status.textContent=await copyPlainText(preview.value,preview)?
+   'คัดลอกแล้ว วางในกลุ่ม LINE ได้เลย':'เลือกข้อความให้แล้ว ใช้คำสั่งคัดลอกของอุปกรณ์';
+ };
+ dialog.addEventListener('close',()=>{
+  dialog.remove();
+  $('reportMessage')?.focus({preventScroll:true});
+ },{once:true});
+ update();
+ dialog.showModal();
+}
+async function exportReportImage(){
+ if(document.querySelector('.report-image-stage'))return;
+ const stage=document.createElement('div'),button=$('reportImage'),reportDate=date;
+ stage.className='report-image-stage';
+ stage.inert=true;
+ stage.setAttribute('aria-hidden','true');
+ stage.innerHTML=timeline(true);
+ const report=stage.firstElementChild;
+ report.removeAttribute('id');
+ report.className='report-image-body';
+ for(const cell of report.querySelectorAll('.daily-pay td')){
+  if(!cell.textContent.trim())continue;
+  const span=document.createElement('span');
+  span.textContent=cell.textContent;
+  cell.replaceChildren(span);
+ }
+ document.body.append(stage);
+ const setStatus=message=>{const status=$('reportExportStatus');if(status)status.textContent=message};
+ button.disabled=true;
+ setStatus('กำลังสร้างรูป Report…');
+ try{
+  await document.fonts.ready;
+  const width=report.scrollWidth,height=report.scrollHeight,limit=4096;
+  const scale=Math.min(2,limit/width,limit/height,Math.sqrt(12000000/(width*height)));
+  const canvas=await html2canvas(report,{width,height,scale,backgroundColor:'#fff',logging:false});
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+  canvas.width=canvas.height=0;
+  if(!blob)throw Error('PNG unavailable');
+  await saveFile(blob,'Muster-Report-'+reportDate+'.png');
+  setStatus('บันทึกรูป Report แล้ว');
+ }catch{
+  setStatus('สร้างรูป Report ไม่สำเร็จ ลองอีกครั้ง');
+ }finally{
+  stage.remove();
+  button.disabled=false;
+ }
+}
 const reportInternalColumns=[
  {key:'labor-ratio',label:'ใช้ค่าแรง / ต้นทุน',text:(job,settings,spent)=>reportLaborPercent(spent.get(job.id)||0,Number(settings[job.id+'labor']))}
 ];
@@ -3087,7 +3276,8 @@ function timeline(printing=false){
  function jobMeta(job,group){
   const id=job.id;
   const name=`${value(id)} ${value(job.name)}${c[id+'excludeLabor']?`<span class="excluded-cost">ยังไม่นับต้นทุน${c[id+'excludeReason']?' · '+value(c[id+'excludeReason']):''}</span>`:''}`;
-  const budget=`<button class="budget-link" aria-label="จัดสรรค่าแรงงาน ${value(id)}" data-wage-budget="${value(group.n)}" data-focus-job="${value(id)}">${c[id+'labor']?money(c[id+'labor']):'—'}</button>`;
+  const amount=c[id+'labor']?money(c[id+'labor']):'—';
+  const budget=printing?amount:`<button class="budget-link" aria-label="จัดสรรค่าแรงงาน ${value(id)}" data-wage-budget="${value(group.n)}" data-focus-job="${value(id)}">${amount}</button>`;
   const taskValue=(section,label,text)=>printing?text:`<button type="button" class="report-task-value" data-report-task="${section}"
    data-job-id="${value(id)}" aria-label="${label} งาน ${value(id)}">${text===''?'—':text}</button>`;
   const qty=taskValue('quantity','แก้ไขปริมาณ',value(reportQuantity(job,c)));
@@ -3108,14 +3298,15 @@ function timeline(printing=false){
  function jobCells(job){
   return cells(d=>{
    const sums=dailyJobs.get(d),has=sums.has(job.id),actual=d<=date&&has;
-   return `<span data-d="${d}" ${mode==='crew'?`role="button" tabindex="0" aria-label="จัดคน งาน ${value(job.id)} วันที่ ${d}"`:''}>${[['start','#222'],['rev','#246bd2']].map(([layer,color])=>
+   return `<span data-d="${d}" ${!printing&&mode==='crew'?`role="button" tabindex="0" aria-label="จัดคน งาน ${value(job.id)} วันที่ ${d}"`:''}>${[['start','#222'],['rev','#246bd2']].map(([layer,color])=>
     `<i style="border-top:3px solid ${scheduled(c,job.id,layer,d)&&!isOff(d)?color:'transparent'}"></i>`).join('')}
     <i style="border-top:3px solid ${actual?'#c31e2a':'transparent'}"></i>${actual?wageMark(sums.get(job.id)):''}</span>
-    ${mode==='crew'&&has?'<span class="crew-fill-handle" data-copy-crew title="ลากเพื่อคัดลอกคนและกะไปวันอื่น" aria-hidden="true"></span>':''}`;
+    ${!printing&&mode==='crew'&&has?'<span class="crew-fill-handle" data-copy-crew title="ลากเพื่อคัดลอกคนและกะไปวันอื่น" aria-hidden="true"></span>':''}`;
   });
  }
  const sectionRows=groups.map(group=>{
-  const label=`${value(installmentLabel(group.n))} · มูลค่า ${money(group.price)} บาท · <button class="budget-link" data-wage-budget="${value(group.n)}">งบค่าแรง ${money(c['budget'+group.n]||0)} บาท</button>`;
+  const budget=`งบค่าแรง ${money(c['budget'+group.n]||0)} บาท`;
+  const label=`${value(installmentLabel(group.n))} · มูลค่า ${money(group.price)} บาท · ${printing?budget:`<button class="budget-link" data-wage-budget="${value(group.n)}">${budget}</button>`}`;
   const heading=printing?`<th colspan="${ds.length+metaSpan}">${label}</th>`:
    `<th colspan="${metaSpan}" ${leftAttrs(0)}>${label}</th><td colspan="${ds.length}"></td>`;
   return `<tr class="report-group">${heading}</tr>`+js.filter(job=>job.n===group.n).map(job=>
@@ -3150,11 +3341,11 @@ function timeline(printing=false){
  <table class="timeline calendar ${compact?'report-compact':''} ${mode==='crew'?'crew-mode':''}">
  <colgroup><col class="task-col">${compact?'':'<col class="pay-col"><col class="qty-col"><col class="count-col"><col class="pct-col">'+internal.map(()=>'<col class="internal-col">').join('')}<col class="date-col" span="${ds.length}"></colgroup>
  <thead><tr>${compact?header('รายการงานและค่าแรง',0):fullHead}${monthHead}</tr><tr>${cells(d=>`${+d.slice(-2)}${d===c.claim?'<small>เบิก</small>':''}`,true)}</tr></thead>
- <tbody>${sectionRows}${dailyRows}</tbody></table></div>
- <div class="report-foot">${summaryCosts(f)}<div class="report-forecast"><p>ต้นทุนสะสม ${f.actual===null?'—':money(f.actual)} บาท · เฉลี่ย 10 วันทำงาน ${f.avg===null?'รอยืนยัน '+(10-f.count)+' วัน':money(f.avg)+' บาท/วัน'} · เหลือ ${f.remaining} วันทำงาน</p>
- <b data-claim-forecast>คาดการณ์ ณ วันเบิก ${f.estimate===null?'—':money(f.estimate)+' บาท'}　${f.budget>0&&f.estimate!==null?money(100*f.estimate/f.budget)+'%':''}</b>
+ <tbody>${sectionRows}${dailyRows}${reportClaimRow(ds,metaSpan,c.claim,f)}</tbody></table></div>
+ <div class="report-foot">${summaryCosts(f)}<div class="report-forecast"><p>ต้นทุนสะสม ${f.actual===null?'—':money(f.actual)} บาท · เหลือ ${f.remaining} วันทำงาน</p>
+ <b data-claim-forecast>คาดการณ์ต้นทุนรวม ณ วันเบิก ${f.estimate===null?'—':money(f.estimate)+' บาท'}　${f.budget>0&&f.estimate!==null?money(100*f.estimate/f.budget)+'%':''}</b>
  ${f.laborEstimate===null?'':`<p>ค่าแรง ${money(f.laborEstimate)} บาท · เครื่องจักร ${money(f.machineEstimate)} บาท</p>`}
- ${f.avgLabor===null?'':`<p>ค่าแรงเฉลี่ย 10 วันทำงาน ${money(f.avgLabor)} บาท/วัน</p>`}</div>${reportStatus()}</div></section>`;
+ ${f.avgLabor===null?'':`<p>ค่าแรงเฉลี่ยจาก ${f.laborDays} วันในช่วงย้อนหลัง 10 วันทำงาน · ${money(f.avgLabor)} บาท/วัน</p>`}</div>${reportStatus(printing)}</div></section>`;
 }
 function jumpClaimDate(){
  const claim=scoped().claim;
@@ -3178,7 +3369,13 @@ function draw(){
  const layoutOpen=$('planner').querySelector('.report-layout-controls')?.open;
  site=planScanKey();
  $('planner').innerHTML=`<h1>วางแผนงวดงาน</h1><div class="pfields"><label>โครงการ / อาคาร<select id="projectPick">${buildingOptions(projectId)}</select></label><button id="newProject">เพิ่มอาคาร</button><button id="manageProject">จัดการอาคาร</button><label>วันที่ทำงาน / รายงาน<input id="pDate" type="date" value="${date}"></label></div><nav class="pnav">${['ทะเบียนงวด','สรุปคนงาน','Report'].map((t,i)=>`<button data-tab="${i}" class="${tab===i?'active':''}">${t}</button>`).join('')}</nav>`+([setup,workers,()=>`<section class="pbox"><div class="pfields"><label>เดือนเริ่มแสดง<input id="pMonth" type="month" value="${month}"></label><label>จำนวนเดือน<select id="spanMonths">${[1,2,3].map(n=>`<option ${n===months?'selected':''}>${n}</option>`)}</select></label><label>การกดช่องตาราง<select id="dragMode"><option value="crew" ${mode==='crew'?'selected':''}>จัดคนลงงาน</option><option value="start" ${mode==='start'?'selected':''}>แผนเดิม</option><option value="rev" ${mode==='rev'?'selected':''}>แผนปรับ</option></select></label><small>${mode==='crew'?'แตะช่องเพื่อจัดคน หรือลากจุดมุมขวาล่างเพื่อคัดลอกกะไปยังวันที่มีสแกน':'แตะช่องว่างเพื่อเพิ่มวัน แตะบนเส้นเพื่อลบวัน หรือลากเพื่อเพิ่มหรือลบทั้งช่วง'} </small><label>ขนาดตัวเลขค่าแรง<select id="payFont">${[7,9,11,13].map(n=>`<option value="${n}" ${n===(Number(cfg().payFont)||9)?'selected':''}>${n} px</option>`).join('')}</select></label><label class="report-back-office"><span>หลังบ้าน</span><input id="reportBackOffice" type="checkbox" role="switch" ${cfg().reportBackOffice?'checked':''}></label>
- <button id="planPrint">พิมพ์ / PDF</button></div>
+ </div>
+ <div class="pactions report-export-controls">
+  <button type="button" id="planPrint">พิมพ์ / PDF</button>
+  <button type="button" id="reportImage">บันทึกเป็นรูป</button>
+  <button type="button" id="reportMessage">ข้อความสำหรับ LINE</button>
+ </div>
+ <p id="reportExportStatus" class="key" role="status"></p>
  <div class="pfields report-cost-controls">
   ${field('วันเบิกงวด',scopeKey()+'claim','date')}
   ${scoped().claim?'<button type="button" id="jumpClaimDate">ไปวันเบิก</button>':''}
@@ -3496,6 +3693,8 @@ $('planner').addEventListener('click',e=>{
   if(count)current.closed=false;redraw();alert('คัดลอกแล้ว '+count+' ช่วงงาน')
  }
  if(el.id==='planPrint')window.print();
+ if(el.id==='reportImage'){exportReportImage();return}
+ if(el.id==='reportMessage'){openReportMessage();return}
  if(el.id==='jumpClaimDate'){jumpClaimDate();return}
  if(el.dataset.reportTask){editReportTask(el.dataset.jobId,el.dataset.reportTask);return}
  if(el.id==='copyLaborPrompt')copyLaborPrompt();
