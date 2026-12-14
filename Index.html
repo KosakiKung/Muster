@@ -227,6 +227,12 @@ button,select,input{font:inherit;color:inherit}
  .report-compact-meta dt,.report-compact-meta dd{margin:0}
  .report-compact-meta dd{text-align:right;font-weight:600}
 }
+@media screen and (max-width:700px){
+ /* Keep both axes in the same scroller so the date and job headings stay aligned. */
+ #pReport:not(.report-paper) .scrollplan{max-height:62vh;max-height:62dvh;scroll-padding-top:58px}
+ #pReport:not(.report-paper) .calendar thead{position:sticky;top:0;z-index:5;background:#f0f3f1}
+ #pReport:not(.report-paper) .calendar thead th:not(.offday):not(.due):not(.claim-day){background:#f0f3f1}
+}
 .report-layout-controls{margin-top:8px}
 .report-layout-controls output{color:var(--mut)}
 #planner .report-back-office{display:flex;align-items:center;gap:6px;min-height:34px;padding:0 4px}
@@ -1074,12 +1080,26 @@ async function exportXls(){
 $('xls').onclick=exportXls;
 
 /* ---------- PDF export ---------- */
-function pageHtml(rows,start,n,pages,first){
- const cnt=k=>D.rows.filter(p=>p.st===k).length;
- const head=first?`<h3>ข้อมูลการลงเวลา</h3><div><b>หน่วยงาน :</b> ${esc(D.site)}</div><div>วันที่ ${esc(thDate(D.date))} (${esc(D.date)}) &nbsp; จำนวนผู้ลงเวลาเข้างาน ${D.rows.length} คน</div>
- <div class="sm"><div class="ok"><b>${cnt('ok')}</b>ปกติ</div><div class="wn"><b>${cnt('wn')}</b>สาย/เลท</div><div class="ms"><b>${cnt('ms')}</b>ไม่ครบ</div><div class="md"><b>${cnt('md')}</b>ออกกลางคัน</div></div>
- <div class="c" style="margin:-6px 0 12px">กลุ่มงาน: ${GR.map(g=>g[1]+' '+D.rows.filter(p=>G[p.id]===g[0]).length).join(' · ')} · ยังไม่ระบุ ${D.rows.filter(p=>!G[p.id]).length}<br>แสดงในรายงานนี้: ${gfilt==='all'?'ทุกกลุ่ม':gfilt==='none'?'ยังไม่ระบุกลุ่ม':GN[gfilt]} / ${filt==='all'?'ทุกสถานะ':ST[filt]}</div>`
- :`<div style="font-weight:600;margin-bottom:10px">ข้อมูลการลงเวลา (ต่อ) ${esc(D.site)} ${esc(D.date)}</div>`;
+function pdfScanSummary(rows){
+ const groups=new Map(),statuses=new Map();
+ for(const row of rows){
+  const group=G[row.id]||'none';
+  groups.set(group,(groups.get(group)||0)+1);
+  statuses.set(row.st,(statuses.get(row.st)||0)+1);
+ }
+ const groupName=key=>key==='none'?'ยังไม่ระบุกลุ่ม':(GN[key]||'ไม่ทราบกลุ่ม');
+ return {count:rows.length,groups,statuses,groupLabel:gfilt==='all'?'ทุกกลุ่ม':groupName(gfilt),
+  statusLabel:filt==='all'?'ทุกสถานะ':(ST[filt]||filt),groupName};
+}
+function pageHtml(rows,start,pages,first,summary){
+ const cnt=k=>summary.statuses.get(k)||0;
+ const scope=`<div><b>กลุ่มงาน:</b> ${esc(summary.groupLabel)} &nbsp; <b>สถานะ:</b> ${esc(summary.statusLabel)}</div>`;
+ const groups=[...summary.groups].map(([key,count])=>esc(summary.groupName(key))+' '+count+' คน').join(' · ');
+ const head=first?`<h3>ข้อมูลการลงเวลา</h3><div><b>หน่วยงาน :</b> ${esc(D.site)}</div>
+ <div>วันที่ ${esc(thDate(D.date))} (${esc(D.date)}) &nbsp; จำนวนผู้ลงเวลาในรายงาน ${summary.count} คน</div>
+ ${scope}<div class="sm"><div class="ok"><b>${cnt('ok')}</b>ปกติ</div><div class="wn"><b>${cnt('wn')}</b>สาย/เลท</div><div class="ms"><b>${cnt('ms')}</b>ไม่ครบ</div><div class="md"><b>${cnt('md')}</b>ออกกลางคัน</div></div>
+ <div class="c" style="margin:-6px 0 12px">จำนวนในรายงานแยกตามกลุ่ม: ${groups}</div>`
+ :`<div style="font-weight:600;margin-bottom:6px">ข้อมูลการลงเวลา (ต่อ) ${esc(D.site)} ${esc(D.date)}</div>${scope}`;
  const tr=rows.map((p,i)=>`<tr><td>${start+i+1}</td><td>${esc(p.id)}</td><td>${esc(p.name)}<div class="c">สแกน: ${p.all.map(f).join(', ')}</div></td><td>${G[p.id]?esc(GS[G[p.id]]):'-'}</td>
  <td class="${p.cm.c}">${p.cm.v}</td><td class="${p.cp.c}">${p.cp.v}</td><td class="${p.co.c}">${p.co.v}</td>
  <td>${p.fl.map(x=>`<div class="${x[0]}">${esc(x[1])}</div>`).join('')}</td></tr>`).join('');
@@ -1091,22 +1111,17 @@ async function exportPdf(){
  if(!rows.length){return}
  b.disabled=true;const old=b.textContent;b.textContent='กำลังสร้าง PDF…';
  try{
-  const chunks=[];let i=0;
+  const summary=pdfScanSummary(rows),chunks=[];let i=0;
   while(i<rows.length){const n=chunks.length?17:12;chunks.push([i,rows.slice(i,i+n)]);i+=n}
-  const root=$('pdfroot'),ab=absList(),abp=[];for(let j=0;j<ab.length;j+=24)abp.push(ab.slice(j,j+24));const TP=chunks.length+abp.length;
+  const root=$('pdfroot'),TP=chunks.length;
   const {jsPDF}=window.jspdf,doc=new jsPDF({unit:'mm',format:'a4'});
   await document.fonts.ready;
   for(let k=0;k<chunks.length;k++){
-   root.innerHTML=pageHtml(chunks[k][1],chunks[k][0],0,[k+1,TP],k===0);
+   root.innerHTML=pageHtml(chunks[k][1],chunks[k][0],[k+1,TP],k===0,summary);
    const cv=await html2canvas(root.firstElementChild,{scale:2,backgroundColor:'#ffffff'});
    if(k)doc.addPage();
    doc.addImage(cv.toDataURL('image/jpeg',.92),'JPEG',0,0,210,297);
   }
-  for(let a=0;a<abp.length;a++){
-    root.innerHTML=absPage(abp[a],a*24,[chunks.length+a+1,TP]);
-    const cv2=await html2canvas(root.firstElementChild,{scale:2,backgroundColor:'#ffffff'});
-    doc.addPage();doc.addImage(cv2.toDataURL('image/jpeg',.92),'JPEG',0,0,210,297);
-   }
    root.innerHTML='';
   const blob=doc.output('blob'),name='attendance-'+D.date+(gfilt!=='all'?'-'+gfilt:'')+'.pdf';
   const dl=window.claude&&claude.use?await claude.use('downloads'):null;
@@ -1924,7 +1939,7 @@ function restorePlan(data,replace){
  if(data.v!==1||!data.projects||!Object.values(data.projects).every(p=>p&&Array.isArray(p.contract)&&p.days&&p.settings)){alert('รูปแบบข้อมูลแผนไม่ถูกต้อง');return false}
  const projects=replace?{}:{...planStore.projects};
  for(const [id,incoming] of Object.entries(data.projects)){
-  const old=projects[id],next=old?{...incoming,days:{...old.days,...incoming.days},notes:{...old.notes,...incoming.notes}}:incoming;
+  const old=projects[id],next=old?{...incoming,days:{...old.days,...incoming.days},notes:{...old.notes,...incoming.notes},savedWorkPlans:incoming.savedWorkPlans??old.savedWorkPlans,activeWorkPlanId:incoming.activeWorkPlanId??old.activeWorkPlanId}:incoming;
   const restored=restoreSplitData(next,old);
   if(!restored){alert('ไฟล์สำรองมีงวดย่อยที่อ้างอิงงวดต้นทางหรือยอดจัดสรรไม่ถูกต้อง');return false}
   projects[id]=restored;
@@ -2709,9 +2724,95 @@ function editInstallmentSplit(parent,existing){
  render();dialog.showModal();
 }
 
+const savedPlanJobFields=['start','end','startGaps','rev','revEnd','revGaps'];
+const savedPlanScopeFields=['base','openingMachine','cut','claim','adjustment'];
+const savedWorkPlans=()=>Array.isArray(p().savedWorkPlans)?p().savedWorkPlans.filter(s=>s&&typeof s.id==='string'&&typeof s.name==='string'&&Array.isArray(s.ids)&&Array.isArray(s.jobNames)&&s.jobNames.every(Array.isArray)&&s.values&&typeof s.values==='object'):[];
+const samePlanSet=(a,b)=>a.length===b.length&&a.every((id,i)=>id===b[i]);
+const copyPlanValue=v=>Array.isArray(v)?v.slice():v;
+function planKeys(groups){
+ const prefix='set:'+groups.map(c=>encodeURIComponent(c.n)).join(',')+':';
+ return [...savedPlanScopeFields.map(key=>prefix+key),...groups.flatMap(c=>c.jobs.flatMap((_,index)=>savedPlanJobFields.map(key=>c.n+'.'+(index+1)+key)))];
+}
+function currentWorkPlan(){
+ const groups=selected(),settings=cfg();
+ return {ids:groups.map(c=>String(c.n)),jobNames:groups.map(c=>c.jobs.slice()),
+  values:Object.fromEntries(planKeys(groups).filter(k=>settings[k]!=null).map(k=>[k,copyPlanValue(settings[k])])),
+  month,months};
+}
+function activeWorkPlan(){
+ const ids=selected().map(c=>String(c.n));
+ return savedWorkPlans().find(s=>s.id===p().activeWorkPlanId&&samePlanSet(s.ids,ids));
+}
+function savedWorkPlanControls(){
+ const list=savedWorkPlans(),active=activeWorkPlan(),groups=selected();
+ const scope=groups.map(c=>value(installmentLabel(c.n))).join(' + ')||'ยังไม่ได้เลือกงวด';
+ return `<section class="pbox"><h2>แผนงานประจำงวดที่บันทึกไว้</h2>
+  <p><b>งวดที่เลือก:</b> ${scope}${active?' · <b>แผนที่เปิด:</b> '+value(active.name):''}</p>
+  <p class="key">เลือกงวดได้หลายงวดและข้ามงวดได้ บันทึกเส้นแผนเดิม แผนปรับ และค่ากำหนดวันเบิก ส่วนสแกนหน้า การลงงาน และค่าใช้จ่ายจริงไม่ถูกแทนที่</p>
+  <div class="pfields"><label>เปิดแผนที่บันทึก<select id="workPlanPick"><option value="">เลือกแผน</option>
+   ${list.map(s=>`<option value="${value(s.id)}" ${s.id===active?.id?'selected':''}>${value(s.name)} · ${s.ids.map(id=>value(installmentLabel(id))).join(' + ')}</option>`).join('')}</select></label>
+   <button type="button" id="openWorkPlan" ${list.length?'':'disabled'}>เปิดแผน</button></div>
+  <div class="pfields"><label>ชื่อแผน<input id="workPlanName" maxlength="80" value="${value(active?.name)}" placeholder="เช่น แผนงวด 14 + 16"></label>
+   <button type="button" id="saveNewWorkPlan" ${groups.length?'':'disabled'}>บันทึกเป็นแผนใหม่</button>
+   ${active?'<button type="button" id="updateWorkPlan">บันทึกทับแผนนี้</button>':''}</div>
+  <p id="workPlanStatus" class="key" role="status"></p></section>`;
+}
+function writeWorkPlanChange(building){
+ const next={...planStore,projects:{...planStore.projects,[projectId]:building}};
+ try{writePlan(next)}catch{alert('บันทึกแผนไม่สำเร็จ พื้นที่บันทึกอาจเต็ม');return false}
+ planStore=next;return true;
+}
+function saveNamedWorkPlan(update){
+ const actual=currentWorkPlan(),active=update?activeWorkPlan():null;
+ const name=$('workPlanName')?.value.trim().slice(0,80);
+ if(!name||!actual.ids.length){$('workPlanStatus').textContent='ระบุชื่อแผนและเลือกงวดอย่างน้อยหนึ่งงวด';return}
+ if(update&&!active)return;
+ const list=savedWorkPlans();
+ if(list.some(s=>s.id!==active?.id&&s.name.toLocaleLowerCase()===name.toLocaleLowerCase())){
+  $('workPlanStatus').textContent='ชื่อนี้ถูกใช้แล้ว กรุณาตั้งชื่ออื่น หรือเลือกบันทึกทับแผนเดิม';return;
+ }
+ const id=active?.id||('plan-'+(globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2)));
+ const entry={id,name,...actual};
+ if(!writeWorkPlanChange({...p(),savedWorkPlans:active?list.map(s=>s.id===id?entry:s):[...list,entry],activeWorkPlanId:id}))return;
+ draw();$('workPlanStatus').textContent='บันทึกแผน “'+name+'” แล้ว';
+}
+function workPlanMatchesRegister(plan,groups){
+ return groups.length===plan.ids.length&&groups.every((c,i)=>String(c.n)===plan.ids[i]&&samePlanSet(c.jobs,plan.jobNames[i]||[]))
+  &&!groups.some(c=>groups.some(other=>isSplitAncestor(c.n,other.n)));
+}
+function applySavedWorkPlan(plan,groups,settings){
+ const next={...settings},wanted=new Set(plan.ids);
+ for(const c of plannerInstallments())next['use'+c.n]=wanted.has(String(c.n));
+ for(const key of planKeys(groups)){
+  if(Object.hasOwn(plan.values,key))next[key]=copyPlanValue(plan.values[key]);
+  else delete next[key];
+ }
+ return next;
+}
+function openNamedWorkPlan(){
+ const id=$('workPlanPick')?.value,plan=savedWorkPlans().find(s=>s.id===id);
+ if(!plan){$('workPlanStatus').textContent='เลือกแผนที่จะเปิดก่อน';return}
+ const all=plannerInstallments(),groups=all.filter(c=>plan.ids.includes(String(c.n)));
+ if(!workPlanMatchesRegister(plan,groups)){
+  $('workPlanStatus').textContent='เปิดไม่ได้: ทะเบียนงวดหรือรายการงานเปลี่ยนจากตอนที่บันทึก แผนที่เก็บไว้ยังไม่ถูกแก้';return;
+ }
+ const other=activeWorkPlan(),current=currentWorkPlan();
+ const comparable=v=>Array.isArray(v)?v.join(','):String(v??'');
+ const differs=(a,b,keys)=>keys.some(k=>comparable(a[k])!==comparable(b[k]));
+ if(other&&differs(current.values,other.values,planKeys(selected()))&&
+  !confirm('แผนที่เปิดอยู่มีการแก้ที่ยังไม่ได้บันทึก จะแค่เปิดอีกแผนโดยไม่อัปเดตสำเนาที่บันทึกไว้หรือไม่?'))return;
+ const settings=cfg();
+ if(planKeys(groups).some(k=>comparable(settings[k])&&comparable(settings[k])!==comparable(plan.values[k]))&&
+  !confirm('เปิดแผนนี้และใช้เส้นแผน/ค่ากำหนดที่บันทึกไว้แทนค่าในหน้าทำงานของงวดที่เลือกหรือไม่? ข้อมูลจริงและแผนอื่นที่บันทึกไว้จะไม่เปลี่ยน'))return;
+ if(!writeWorkPlanChange({...p(),settings:applySavedWorkPlan(plan,groups,settings),activeWorkPlanId:id}))return;
+ if(/^\d{4}-\d{2}$/.test(plan.month))month=plan.month;
+ if([1,2,3].includes(plan.months))months=plan.months;
+ tab=2;draw();
+}
+
 function setup(){
  const checked=new Set(selected().map(group=>group.n));
- return `<section class="pbox">
+ return `${savedWorkPlanControls()}<section class="pbox">
  <h2>นำเข้าค่าแรงต้นทุน</h2>
  <p>คัดลอกคำสั่งไปใช้ใน ChatGPT พร้อมแนบ Excel หรือ PDF ค่าแรง แล้วนำไฟล์ labor-costs.json กลับมาตรวจที่นี่ ส่วน Excel รูปแบบตารางควบคุมที่รองรับสามารถนำเข้าได้โดยตรง</p>
  <div class="pactions"><button type="button" id="copyLaborPrompt">คัดลอกคำสั่งสำหรับ ChatGPT</button>
@@ -2730,7 +2831,24 @@ function setup(){
  <button type="button" data-add-split="${value(c.n)}" ${cfg()['budget'+c.n]==null||cfg()['budget'+c.n]===''?'disabled':''}>ซอยงวด</button>
  <button type="button" class="scan-remove" data-delete-installment="${value(c.n)}" aria-label="ลบ ${value(installmentLabel(c.n))}">ลบงวด</button></summary>
  <p>${c.jobs.map(value).join('<br>')}${c.split?.qty?' · '+value(planQuantityText(c.split.qty)):''}</p><small>${value(c.note)}</small>
- ${c.split?`<small> · แบ่งจาก ${value(installmentLabel(c.split.parent))}</small>`:`<div class="pfields">${field('ค่าแรงต้นทุน '+value(installmentLabel(c.n))+' (100%) บาท','budget'+c.n,'number',cfg(),'budget')}</div><small>รายละเอียดต้นทาง ${p().laborDetails?.[c.n]?.length||0} บรรทัด</small>`}</details>`).join('')}</section><section class="pbox"><h2>ตั้งค่าชุดงวดที่เลือก</h2><div class="pfields">${field('ต้นทุนใช้จริงยกมารวมแรงและเครื่องจักร (บาท)',scopeKey()+'base','number')}${field('ค่าเครื่องจักรที่รวมอยู่ในยอดยกมา (บาท)',scopeKey()+'openingMachine','number')}${field('ค่าแรงงานเพิ่ม–ลดตามงวดที่เลือก (บาท)',scopeKey()+'adjustment','number')}${field('ตัดยอดถึงวันที่',scopeKey()+'cut','date')}${field('วันเบิกงวด',scopeKey()+'claim','date')}${field('วันหยุด (YYYY-MM-DD คั่นด้วยช่องว่าง)','holidays')}</div></section>`}
+ ${c.split?`<small> · แบ่งจาก ${value(installmentLabel(c.split.parent))}</small>`:`<div class="pfields">${field('ค่าแรงต้นทุน '+value(installmentLabel(c.n))+' (100%) บาท','budget'+c.n,'number',cfg(),'budget')}</div><small>รายละเอียดต้นทาง ${p().laborDetails?.[c.n]?.length||0} บรรทัด</small>`}</details>`).join('')}</section>${installmentReportSettings()}`}
+function installmentReportSettings(){
+ const groups=selected(),key=scopeKey();
+ const chosen=groups.map(c=>value(installmentLabel(c.n))).join(' + ');
+ const dates=groups.length?`<p><b>ใช้กับ:</b> ${chosen}</p>
+ <p class="key">เมื่อเปลี่ยนงวดที่เลือก โปรแกรมจะเปิดค่าของชุดนั้นแยกกัน</p>
+ <div class="pfields">${field('วันเบิก (วันที่ใช้คาดการณ์ต้นทุน)',key+'claim','date')}</div>
+ <h3>ยอดที่ใช้ไปก่อนเริ่มบันทึก (ถ้ามี)</h3>
+ <p class="key">ถ้ามียอดเดิมที่ต้องยกมา ให้ใส่ยอดถึงวันตัดยอด โปรแกรมจะบวกเฉพาะรายการหลังวันนั้น ไม่ให้นับซ้ำ ถ้า Scan/Report มีข้อมูลครบตั้งแต่แรก ไม่ต้องกรอกยอดยกมา</p>
+ <div class="pfields">${field('วันตัดยอดเดิม',key+'cut','date')}${field('ยอดใช้จริงยกมา: ค่าแรง + ค่าเครื่อง (บาท)',key+'base','number')}${field('ในยอดยกมา เป็นค่าเครื่องเท่าไหร่ (บาท)',key+'openingMachine','number')}</div>
+ <h3>ปรับงบค่าแรง (ถ้ามี)</h3>
+ <p class="key">ใส่ยอดบวกหรือลบเพื่อปรับงบของชุดงวดนี้ ไม่ใช่ยอดจ่ายจริง</p>
+ <div class="pfields">${field('งบค่าแรงเพิ่ม–ลด (บาท)',key+'adjustment','number')}</div>`:
+ '<p class="key">เลือกงวดด้านบนก่อน เพื่อกำหนดวันเบิกหรือกรอกยอดที่ใช้ไปแล้ว</p>';
+ return `<section class="pbox"><h2>วันเบิกและยอดยกมา</h2>${dates}
+ <h3>วันหยุดของอาคารนี้</h3><p class="key">ใช้กับทุกงวดในอาคารนี้</p>
+ <div class="pfields">${field('วันหยุด (YYYY-MM-DD คั่นด้วยช่องว่าง)','holidays')}</div></section>`;
+}
 function latest(key,d=date){for(const k of Object.keys(p().days).filter(k=>k<=d).sort().reverse()){if(day(k)[key]!==undefined&&day(k)[key]!=='')return day(k)[key]}return ''}
 let workerSummaryMonth='',workerSummarySearch='';
 function workerActivity(ym){
@@ -3218,6 +3336,10 @@ function openReportMessage(){
  update();
  dialog.showModal();
 }
+function fitReportImage(width,height,maxWidth,maxHeight){
+ const ratio=Math.min(maxWidth/width,maxHeight/height);
+ return {width:width*ratio,height:height*ratio};
+}
 async function exportReportImage(){
  if(document.querySelector('.report-image-stage'))return;
  const stage=document.createElement('div'),button=$('reportImage'),reportDate=date;
@@ -3240,9 +3362,25 @@ async function exportReportImage(){
  setStatus('กำลังสร้างรูป Report…');
  try{
   await document.fonts.ready;
+  // Render a white A3-landscape page, independently of screen and print settings.
+  const pageWidth=2800,pageHeight=1980,margin=53;
+  const innerWidth=pageWidth-2*margin,innerHeight=pageHeight-2*margin;
+  const naturalWidth=report.scrollWidth,naturalHeight=report.scrollHeight;
+  // Give long tables more horizontal space before shrinking the report to fit.
+  report.style.boxSizing='border-box';
+  report.style.width=Math.max(naturalWidth,Math.min(3200,Math.ceil(naturalHeight*innerWidth/innerHeight)))+'px';
   const width=report.scrollWidth,height=report.scrollHeight,limit=4096;
-  const scale=Math.min(2,limit/width,limit/height,Math.sqrt(12000000/(width*height)));
-  const canvas=await html2canvas(report,{width,height,scale,backgroundColor:'#fff',logging:false});
+  const fit=fitReportImage(width,height,innerWidth,innerHeight);
+  const scale=Math.min(fit.width/width,limit/width,limit/height,Math.sqrt(12000000/(width*height)));
+  const captured=await html2canvas(report,{width,height,scale,backgroundColor:'#fff',logging:false});
+  const canvas=document.createElement('canvas');
+  canvas.width=pageWidth;
+  canvas.height=pageHeight;
+  const context=canvas.getContext('2d');
+  context.fillStyle='#fff';
+  context.fillRect(0,0,pageWidth,pageHeight);
+  context.drawImage(captured,(pageWidth-fit.width)/2,margin,fit.width,fit.height);
+  captured.width=captured.height=0;
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
   canvas.width=canvas.height=0;
   if(!blob)throw Error('PNG unavailable');
@@ -3344,7 +3482,7 @@ function timeline(printing=false){
  const sizes=reportLayout().map(({key,size})=>`--report-${key}:${size}px`).join(';');
  const monthHead=[...new Set(ds.map(d=>d.slice(0,7)))].map(m=>`<th colspan="${ds.filter(d=>d.startsWith(m)).length}">${MON[Number(m.slice(5))-1]} ${Number(m.slice(0,4))+543}</th>`).join('');
  return `<section id="pReport" style="--pay-font:${Number(cfg().payFont)||9}px;${sizes};--report-days:${ds.length};--report-internal:${internal.length}"><h2>แผนงานประจำงวด ${value(p().name)}</h2>
- <p>รายการงวด ${groups.map(group=>value(group.n)).join(', ')||'—'} · รายงาน ณ ${date} · กำหนดเบิก ${value(c.claim||'—')}</p>
+ <p>${activeWorkPlan()?'แผน: '+value(activeWorkPlan().name)+' · ':''}รายการงวด ${groups.map(group=>value(group.n)).join(', ')||'—'} · รายงาน ณ ${date} · กำหนดเบิก ${value(c.claim||'—')}</p>
  <p class="legend"><b>━ แผนเดิม</b><b style="color:#2563bb">━ แผนปรับ</b><b style="color:#c73131">━ ทำจริง</b><b style="color:#8165ac">┆ วันเบิก</b></p>${installmentDetails(groups)}
  ${internal.length?'<p class="key hideprint">ใช้ค่าแรง / ต้นทุน = ค่าแรงทุกกะที่จัดลงงานถึงวันที่รายงาน ÷ ค่าแรงต้นทุนของงาน</p>':''}
  <div class="scrollplan" role="region" aria-label="ตารางแผนงาน เลื่อนดูวันที่" tabindex="0">
@@ -3375,7 +3513,8 @@ function jumpClaimDate(){
  scroll.focus({preventScroll:true});
 }
 function draw(){
- const reportLeft=document.querySelector('.scrollplan')?.scrollLeft;
+ const previousReportScroll=$('pReport')?.querySelector('.scrollplan');
+ const reportLeft=previousReportScroll?.scrollLeft,reportTop=previousReportScroll?.scrollTop;
  const layoutOpen=$('planner').querySelector('.report-layout-controls')?.open;
  site=planScanKey();
  $('planner').innerHTML=`<h1>วางแผนงวดงาน</h1><div class="pfields"><label>โครงการ / อาคาร<select id="projectPick">${buildingOptions(projectId)}</select></label><button id="newProject">เพิ่มอาคาร</button><button id="manageProject">จัดการอาคาร</button><label>วันที่ทำงาน / รายงาน<input id="pDate" type="date" value="${date}"></label></div><nav class="pnav">${['ทะเบียนงวด','สรุปคนงาน','Report'].map((t,i)=>`<button data-tab="${i}" class="${tab===i?'active':''}">${t}</button>`).join('')}</nav>`+([setup,workers,()=>`<section class="pbox"><div class="pfields"><label>เดือนเริ่มแสดง<input id="pMonth" type="month" value="${month}"></label><label>จำนวนเดือน<select id="spanMonths">${[1,2,3].map(n=>`<option ${n===months?'selected':''}>${n}</option>`)}</select></label><label>การกดช่องตาราง<select id="dragMode"><option value="crew" ${mode==='crew'?'selected':''}>จัดคนลงงาน</option><option value="start" ${mode==='start'?'selected':''}>แผนเดิม</option><option value="rev" ${mode==='rev'?'selected':''}>แผนปรับ</option></select></label><small>${mode==='crew'?'แตะช่องเพื่อจัดคน หรือลากจุดมุมขวาล่างเพื่อคัดลอกกะไปยังวันที่มีสแกน':'แตะช่องว่างเพื่อเพิ่มวัน แตะบนเส้นเพื่อลบวัน หรือลากเพื่อเพิ่มหรือลบทั้งช่วง'} </small><label>ขนาดตัวเลขค่าแรง<select id="payFont">${[7,9,11,13].map(n=>`<option value="${n}" ${n===(Number(cfg().payFont)||9)?'selected':''}>${n} px</option>`).join('')}</select></label><label class="report-back-office"><span>หลังบ้าน</span><input id="reportBackOffice" type="checkbox" role="switch" ${cfg().reportBackOffice?'checked':''}></label>
@@ -3393,7 +3532,7 @@ function draw(){
   <button type="button" id="repeatCrew">ใช้การจัดคนเหมือนเมื่อวาน</button>
  </div>${reportControls()}<div id="crewFillStatus" role="status"></div></section>`+timeline()][tab])()
  const scroll=document.querySelector('.scrollplan'),layout=$('planner').querySelector('.report-layout-controls');
- if(scroll&&reportLeft!==undefined)scroll.scrollLeft=reportLeft;
+ if(scroll&&reportLeft!==undefined){scroll.scrollLeft=reportLeft;scroll.scrollTop=reportTop;}
  if(layout&&layoutOpen)layout.open=true;
 }
 function redraw(){storePlan();draw()}
@@ -3554,6 +3693,8 @@ function saveCrew(){
 }
 
 $('planner').addEventListener('click',e=>{
+ const namedAction=e.target.closest('#openWorkPlan,#saveNewWorkPlan,#updateWorkPlan');
+ if(namedAction){if(namedAction.id==='openWorkPlan')openNamedWorkPlan();else saveNamedWorkPlan(namedAction.id==='updateWorkPlan');return;}
  const machine=e.target.closest('[data-machine-day]');
  if(machine){editMachineCost(machine.dataset.machineDay);return}
  if(e.target.closest('[data-copy-crew]'))return;
@@ -3873,7 +4014,7 @@ registerScanBuildings();
 $('openPlan').click();
 
 
-let reportWidth=window.innerWidth,reportBeforePrintLeft=0;
+let reportWidth=window.innerWidth,reportBeforePrintLeft=0,reportBeforePrintTop=0;
 window.addEventListener('resize',()=>{
  if(window.innerWidth===reportWidth)return;
  reportWidth=window.innerWidth;
@@ -3883,7 +4024,9 @@ window.addEventListener('resize',()=>{
 window.addEventListener('beforeprint',()=>{
  const screenReport=$('pReport');
  if(!screenReport||$('planner').hidden||screenReport.classList.contains('report-paper'))return;
- reportBeforePrintLeft=screenReport.querySelector('.scrollplan').scrollLeft;
+ const scroll=screenReport.querySelector('.scrollplan');
+ reportBeforePrintLeft=scroll.scrollLeft;
+ reportBeforePrintTop=scroll.scrollTop;
  screenReport.outerHTML=timeline(true);
  const report=$('pReport');
  report.classList.add('report-paper');
@@ -3905,7 +4048,9 @@ window.addEventListener('afterprint',()=>requestAnimationFrame(()=>{
  const report=$('pReport');
  if(!report?.classList.contains('report-paper'))return;
  report.outerHTML=timeline();
- $('pReport').querySelector('.scrollplan').scrollLeft=reportBeforePrintLeft;
+ const scroll=$('pReport').querySelector('.scrollplan');
+ scroll.scrollLeft=reportBeforePrintLeft;
+ scroll.scrollTop=reportBeforePrintTop;
 }));
 
 </script>
