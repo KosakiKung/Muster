@@ -1074,12 +1074,26 @@ async function exportXls(){
 $('xls').onclick=exportXls;
 
 /* ---------- PDF export ---------- */
-function pageHtml(rows,start,n,pages,first){
- const cnt=k=>D.rows.filter(p=>p.st===k).length;
- const head=first?`<h3>ข้อมูลการลงเวลา</h3><div><b>หน่วยงาน :</b> ${esc(D.site)}</div><div>วันที่ ${esc(thDate(D.date))} (${esc(D.date)}) &nbsp; จำนวนผู้ลงเวลาเข้างาน ${D.rows.length} คน</div>
- <div class="sm"><div class="ok"><b>${cnt('ok')}</b>ปกติ</div><div class="wn"><b>${cnt('wn')}</b>สาย/เลท</div><div class="ms"><b>${cnt('ms')}</b>ไม่ครบ</div><div class="md"><b>${cnt('md')}</b>ออกกลางคัน</div></div>
- <div class="c" style="margin:-6px 0 12px">กลุ่มงาน: ${GR.map(g=>g[1]+' '+D.rows.filter(p=>G[p.id]===g[0]).length).join(' · ')} · ยังไม่ระบุ ${D.rows.filter(p=>!G[p.id]).length}<br>แสดงในรายงานนี้: ${gfilt==='all'?'ทุกกลุ่ม':gfilt==='none'?'ยังไม่ระบุกลุ่ม':GN[gfilt]} / ${filt==='all'?'ทุกสถานะ':ST[filt]}</div>`
- :`<div style="font-weight:600;margin-bottom:10px">ข้อมูลการลงเวลา (ต่อ) ${esc(D.site)} ${esc(D.date)}</div>`;
+function pdfScanSummary(rows){
+ const groups=new Map(),statuses=new Map();
+ for(const row of rows){
+  const group=G[row.id]||'none';
+  groups.set(group,(groups.get(group)||0)+1);
+  statuses.set(row.st,(statuses.get(row.st)||0)+1);
+ }
+ const groupName=key=>key==='none'?'ยังไม่ระบุกลุ่ม':(GN[key]||'ไม่ทราบกลุ่ม');
+ return {count:rows.length,groups,statuses,groupLabel:gfilt==='all'?'ทุกกลุ่ม':groupName(gfilt),
+  statusLabel:filt==='all'?'ทุกสถานะ':(ST[filt]||filt),groupName};
+}
+function pageHtml(rows,start,pages,first,summary){
+ const cnt=k=>summary.statuses.get(k)||0;
+ const scope=`<div><b>กลุ่มงาน:</b> ${esc(summary.groupLabel)} &nbsp; <b>สถานะ:</b> ${esc(summary.statusLabel)}</div>`;
+ const groups=[...summary.groups].map(([key,count])=>esc(summary.groupName(key))+' '+count+' คน').join(' · ');
+ const head=first?`<h3>ข้อมูลการลงเวลา</h3><div><b>หน่วยงาน :</b> ${esc(D.site)}</div>
+ <div>วันที่ ${esc(thDate(D.date))} (${esc(D.date)}) &nbsp; จำนวนผู้ลงเวลาในรายงาน ${summary.count} คน</div>
+ ${scope}<div class="sm"><div class="ok"><b>${cnt('ok')}</b>ปกติ</div><div class="wn"><b>${cnt('wn')}</b>สาย/เลท</div><div class="ms"><b>${cnt('ms')}</b>ไม่ครบ</div><div class="md"><b>${cnt('md')}</b>ออกกลางคัน</div></div>
+ <div class="c" style="margin:-6px 0 12px">จำนวนในรายงานแยกตามกลุ่ม: ${groups}</div>`
+ :`<div style="font-weight:600;margin-bottom:6px">ข้อมูลการลงเวลา (ต่อ) ${esc(D.site)} ${esc(D.date)}</div>${scope}`;
  const tr=rows.map((p,i)=>`<tr><td>${start+i+1}</td><td>${esc(p.id)}</td><td>${esc(p.name)}<div class="c">สแกน: ${p.all.map(f).join(', ')}</div></td><td>${G[p.id]?esc(GS[G[p.id]]):'-'}</td>
  <td class="${p.cm.c}">${p.cm.v}</td><td class="${p.cp.c}">${p.cp.v}</td><td class="${p.co.c}">${p.co.v}</td>
  <td>${p.fl.map(x=>`<div class="${x[0]}">${esc(x[1])}</div>`).join('')}</td></tr>`).join('');
@@ -1091,13 +1105,13 @@ async function exportPdf(){
  if(!rows.length){return}
  b.disabled=true;const old=b.textContent;b.textContent='กำลังสร้าง PDF…';
  try{
-  const chunks=[];let i=0;
+  const summary=pdfScanSummary(rows),chunks=[];let i=0;
   while(i<rows.length){const n=chunks.length?17:12;chunks.push([i,rows.slice(i,i+n)]);i+=n}
   const root=$('pdfroot'),TP=chunks.length;
   const {jsPDF}=window.jspdf,doc=new jsPDF({unit:'mm',format:'a4'});
   await document.fonts.ready;
   for(let k=0;k<chunks.length;k++){
-   root.innerHTML=pageHtml(chunks[k][1],chunks[k][0],0,[k+1,TP],k===0);
+   root.innerHTML=pageHtml(chunks[k][1],chunks[k][0],[k+1,TP],k===0,summary);
    const cv=await html2canvas(root.firstElementChild,{scale:2,backgroundColor:'#ffffff'});
    if(k)doc.addPage();
    doc.addImage(cv.toDataURL('image/jpeg',.92),'JPEG',0,0,210,297);
