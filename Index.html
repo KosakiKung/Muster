@@ -227,6 +227,12 @@ button,select,input{font:inherit;color:inherit}
  .report-compact-meta dt,.report-compact-meta dd{margin:0}
  .report-compact-meta dd{text-align:right;font-weight:600}
 }
+@media screen and (max-width:700px){
+ /* Keep both axes in the same scroller so the date and job headings stay aligned. */
+ #pReport:not(.report-paper) .scrollplan{max-height:62vh;max-height:62dvh;scroll-padding-top:58px}
+ #pReport:not(.report-paper) .calendar thead{position:sticky;top:0;z-index:5;background:#f0f3f1}
+ #pReport:not(.report-paper) .calendar thead th:not(.offday):not(.due):not(.claim-day){background:#f0f3f1}
+}
 .report-layout-controls{margin-top:8px}
 .report-layout-controls output{color:var(--mut)}
 #planner .report-back-office{display:flex;align-items:center;gap:6px;min-height:34px;padding:0 4px}
@@ -3404,7 +3410,8 @@ function jumpClaimDate(){
  scroll.focus({preventScroll:true});
 }
 function draw(){
- const reportLeft=document.querySelector('.scrollplan')?.scrollLeft;
+ const previousReportScroll=$('pReport')?.querySelector('.scrollplan');
+ const reportLeft=previousReportScroll?.scrollLeft,reportTop=previousReportScroll?.scrollTop;
  const layoutOpen=$('planner').querySelector('.report-layout-controls')?.open;
  site=planScanKey();
  $('planner').innerHTML=`<h1>วางแผนงวดงาน</h1><div class="pfields"><label>โครงการ / อาคาร<select id="projectPick">${buildingOptions(projectId)}</select></label><button id="newProject">เพิ่มอาคาร</button><button id="manageProject">จัดการอาคาร</button><label>วันที่ทำงาน / รายงาน<input id="pDate" type="date" value="${date}"></label></div><nav class="pnav">${['ทะเบียนงวด','สรุปคนงาน','Report'].map((t,i)=>`<button data-tab="${i}" class="${tab===i?'active':''}">${t}</button>`).join('')}</nav>`+([setup,workers,()=>`<section class="pbox"><div class="pfields"><label>เดือนเริ่มแสดง<input id="pMonth" type="month" value="${month}"></label><label>จำนวนเดือน<select id="spanMonths">${[1,2,3].map(n=>`<option ${n===months?'selected':''}>${n}</option>`)}</select></label><label>การกดช่องตาราง<select id="dragMode"><option value="crew" ${mode==='crew'?'selected':''}>จัดคนลงงาน</option><option value="start" ${mode==='start'?'selected':''}>แผนเดิม</option><option value="rev" ${mode==='rev'?'selected':''}>แผนปรับ</option></select></label><small>${mode==='crew'?'แตะช่องเพื่อจัดคน หรือลากจุดมุมขวาล่างเพื่อคัดลอกกะไปยังวันที่มีสแกน':'แตะช่องว่างเพื่อเพิ่มวัน แตะบนเส้นเพื่อลบวัน หรือลากเพื่อเพิ่มหรือลบทั้งช่วง'} </small><label>ขนาดตัวเลขค่าแรง<select id="payFont">${[7,9,11,13].map(n=>`<option value="${n}" ${n===(Number(cfg().payFont)||9)?'selected':''}>${n} px</option>`).join('')}</select></label><label class="report-back-office"><span>หลังบ้าน</span><input id="reportBackOffice" type="checkbox" role="switch" ${cfg().reportBackOffice?'checked':''}></label>
@@ -3422,7 +3429,7 @@ function draw(){
   <button type="button" id="repeatCrew">ใช้การจัดคนเหมือนเมื่อวาน</button>
  </div>${reportControls()}<div id="crewFillStatus" role="status"></div></section>`+timeline()][tab])()
  const scroll=document.querySelector('.scrollplan'),layout=$('planner').querySelector('.report-layout-controls');
- if(scroll&&reportLeft!==undefined)scroll.scrollLeft=reportLeft;
+ if(scroll&&reportLeft!==undefined){scroll.scrollLeft=reportLeft;scroll.scrollTop=reportTop;}
  if(layout&&layoutOpen)layout.open=true;
 }
 function redraw(){storePlan();draw()}
@@ -3902,7 +3909,7 @@ registerScanBuildings();
 $('openPlan').click();
 
 
-let reportWidth=window.innerWidth,reportBeforePrintLeft=0;
+let reportWidth=window.innerWidth,reportBeforePrintLeft=0,reportBeforePrintTop=0;
 window.addEventListener('resize',()=>{
  if(window.innerWidth===reportWidth)return;
  reportWidth=window.innerWidth;
@@ -3912,7 +3919,9 @@ window.addEventListener('resize',()=>{
 window.addEventListener('beforeprint',()=>{
  const screenReport=$('pReport');
  if(!screenReport||$('planner').hidden||screenReport.classList.contains('report-paper'))return;
- reportBeforePrintLeft=screenReport.querySelector('.scrollplan').scrollLeft;
+ const scroll=screenReport.querySelector('.scrollplan');
+ reportBeforePrintLeft=scroll.scrollLeft;
+ reportBeforePrintTop=scroll.scrollTop;
  screenReport.outerHTML=timeline(true);
  const report=$('pReport');
  report.classList.add('report-paper');
@@ -3934,7 +3943,9 @@ window.addEventListener('afterprint',()=>requestAnimationFrame(()=>{
  const report=$('pReport');
  if(!report?.classList.contains('report-paper'))return;
  report.outerHTML=timeline();
- $('pReport').querySelector('.scrollplan').scrollLeft=reportBeforePrintLeft;
+ const scroll=$('pReport').querySelector('.scrollplan');
+ scroll.scrollLeft=reportBeforePrintLeft;
+ scroll.scrollTop=reportBeforePrintTop;
 }));
 
 </script>
