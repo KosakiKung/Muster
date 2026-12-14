@@ -3218,6 +3218,10 @@ function openReportMessage(){
  update();
  dialog.showModal();
 }
+function fitReportImage(width,height,maxWidth,maxHeight){
+ const ratio=Math.min(maxWidth/width,maxHeight/height);
+ return {width:width*ratio,height:height*ratio};
+}
 async function exportReportImage(){
  if(document.querySelector('.report-image-stage'))return;
  const stage=document.createElement('div'),button=$('reportImage'),reportDate=date;
@@ -3240,9 +3244,25 @@ async function exportReportImage(){
  setStatus('กำลังสร้างรูป Report…');
  try{
   await document.fonts.ready;
+  // Render a white A3-landscape page, independently of screen and print settings.
+  const pageWidth=2800,pageHeight=1980,margin=53;
+  const innerWidth=pageWidth-2*margin,innerHeight=pageHeight-2*margin;
+  const naturalWidth=report.scrollWidth,naturalHeight=report.scrollHeight;
+  // Give long tables more horizontal space before shrinking the report to fit.
+  report.style.boxSizing='border-box';
+  report.style.width=Math.max(naturalWidth,Math.min(3200,Math.ceil(naturalHeight*innerWidth/innerHeight)))+'px';
   const width=report.scrollWidth,height=report.scrollHeight,limit=4096;
-  const scale=Math.min(2,limit/width,limit/height,Math.sqrt(12000000/(width*height)));
-  const canvas=await html2canvas(report,{width,height,scale,backgroundColor:'#fff',logging:false});
+  const fit=fitReportImage(width,height,innerWidth,innerHeight);
+  const scale=Math.min(fit.width/width,limit/width,limit/height,Math.sqrt(12000000/(width*height)));
+  const captured=await html2canvas(report,{width,height,scale,backgroundColor:'#fff',logging:false});
+  const canvas=document.createElement('canvas');
+  canvas.width=pageWidth;
+  canvas.height=pageHeight;
+  const context=canvas.getContext('2d');
+  context.fillStyle='#fff';
+  context.fillRect(0,0,pageWidth,pageHeight);
+  context.drawImage(captured,(pageWidth-fit.width)/2,margin,fit.width,fit.height);
+  captured.width=captured.height=0;
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
   canvas.width=canvas.height=0;
   if(!blob)throw Error('PNG unavailable');
