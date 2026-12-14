@@ -2745,7 +2745,24 @@ function setup(){
  <button type="button" data-add-split="${value(c.n)}" ${cfg()['budget'+c.n]==null||cfg()['budget'+c.n]===''?'disabled':''}>ซอยงวด</button>
  <button type="button" class="scan-remove" data-delete-installment="${value(c.n)}" aria-label="ลบ ${value(installmentLabel(c.n))}">ลบงวด</button></summary>
  <p>${c.jobs.map(value).join('<br>')}${c.split?.qty?' · '+value(planQuantityText(c.split.qty)):''}</p><small>${value(c.note)}</small>
- ${c.split?`<small> · แบ่งจาก ${value(installmentLabel(c.split.parent))}</small>`:`<div class="pfields">${field('ค่าแรงต้นทุน '+value(installmentLabel(c.n))+' (100%) บาท','budget'+c.n,'number',cfg(),'budget')}</div><small>รายละเอียดต้นทาง ${p().laborDetails?.[c.n]?.length||0} บรรทัด</small>`}</details>`).join('')}</section><section class="pbox"><h2>ตั้งค่าชุดงวดที่เลือก</h2><div class="pfields">${field('ต้นทุนใช้จริงยกมารวมแรงและเครื่องจักร (บาท)',scopeKey()+'base','number')}${field('ค่าเครื่องจักรที่รวมอยู่ในยอดยกมา (บาท)',scopeKey()+'openingMachine','number')}${field('ค่าแรงงานเพิ่ม–ลดตามงวดที่เลือก (บาท)',scopeKey()+'adjustment','number')}${field('ตัดยอดถึงวันที่',scopeKey()+'cut','date')}${field('วันเบิกงวด',scopeKey()+'claim','date')}${field('วันหยุด (YYYY-MM-DD คั่นด้วยช่องว่าง)','holidays')}</div></section>`}
+ ${c.split?`<small> · แบ่งจาก ${value(installmentLabel(c.split.parent))}</small>`:`<div class="pfields">${field('ค่าแรงต้นทุน '+value(installmentLabel(c.n))+' (100%) บาท','budget'+c.n,'number',cfg(),'budget')}</div><small>รายละเอียดต้นทาง ${p().laborDetails?.[c.n]?.length||0} บรรทัด</small>`}</details>`).join('')}</section>${installmentReportSettings()}`}
+function installmentReportSettings(){
+ const groups=selected(),key=scopeKey();
+ const chosen=groups.map(c=>value(installmentLabel(c.n))).join(' + ');
+ const dates=groups.length?`<p><b>ใช้กับ:</b> ${chosen}</p>
+ <p class="key">เมื่อเปลี่ยนงวดที่เลือก โปรแกรมจะเปิดค่าของชุดนั้นแยกกัน</p>
+ <div class="pfields">${field('วันเบิก (วันที่ใช้คาดการณ์ต้นทุน)',key+'claim','date')}</div>
+ <h3>ยอดที่ใช้ไปก่อนเริ่มบันทึก (ถ้ามี)</h3>
+ <p class="key">ถ้ามียอดเดิมที่ต้องยกมา ให้ใส่ยอดถึงวันตัดยอด โปรแกรมจะบวกเฉพาะรายการหลังวันนั้น ไม่ให้นับซ้ำ ถ้า Scan/Report มีข้อมูลครบตั้งแต่แรก ไม่ต้องกรอกยอดยกมา</p>
+ <div class="pfields">${field('วันตัดยอดเดิม',key+'cut','date')}${field('ยอดใช้จริงยกมา: ค่าแรง + ค่าเครื่อง (บาท)',key+'base','number')}${field('ในยอดยกมา เป็นค่าเครื่องเท่าไหร่ (บาท)',key+'openingMachine','number')}</div>
+ <h3>ปรับงบค่าแรง (ถ้ามี)</h3>
+ <p class="key">ใส่ยอดบวกหรือลบเพื่อปรับงบของชุดงวดนี้ ไม่ใช่ยอดจ่ายจริง</p>
+ <div class="pfields">${field('งบค่าแรงเพิ่ม–ลด (บาท)',key+'adjustment','number')}</div>`:
+ '<p class="key">เลือกงวดด้านบนก่อน เพื่อกำหนดวันเบิกหรือกรอกยอดที่ใช้ไปแล้ว</p>';
+ return `<section class="pbox"><h2>วันเบิกและยอดยกมา</h2>${dates}
+ <h3>วันหยุดของอาคารนี้</h3><p class="key">ใช้กับทุกงวดในอาคารนี้</p>
+ <div class="pfields">${field('วันหยุด (YYYY-MM-DD คั่นด้วยช่องว่าง)','holidays')}</div></section>`;
+}
 function latest(key,d=date){for(const k of Object.keys(p().days).filter(k=>k<=d).sort().reverse()){if(day(k)[key]!==undefined&&day(k)[key]!=='')return day(k)[key]}return ''}
 let workerSummaryMonth='',workerSummarySearch='';
 function workerActivity(ym){
