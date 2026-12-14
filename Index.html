@@ -227,7 +227,8 @@ button,select,input{font:inherit;color:inherit}
  .report-compact-meta dt,.report-compact-meta dd{margin:0}
  .report-compact-meta dd{text-align:right;font-weight:600}
 }
-@media screen and (max-width:700px){
+@media screen and (max-width:700px),
+       screen and (orientation:landscape) and (max-width:1100px) and (max-height:550px) and (any-pointer:coarse){
  /* Keep both axes in the same scroller so the date and job headings stay aligned. */
  #pReport:not(.report-paper) .scrollplan{max-height:62vh;max-height:62dvh;scroll-padding-top:58px}
  #pReport:not(.report-paper) .calendar thead{position:sticky;top:0;z-index:5;background:#f0f3f1}
