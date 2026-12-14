@@ -233,6 +233,7 @@ button,select,input{font:inherit;color:inherit}
 @media print{
  .scrollplan{max-width:none}
  #pReport .calendar .date-col{width:auto}
+ body:has(#pReport.report-paper)>:not(.wrap),.wrap:has(#pReport.report-paper)>:not(#planner){display:none!important}
 }
 #planner .report-task-value{padding:1px 2px;border:0;border-radius:2px;max-width:100%;background:transparent;color:inherit;font:inherit;text-decoration:underline dotted;text-underline-offset:2px;overflow-wrap:anywhere}
 .report-task-editor label{display:grid;gap:3px;margin:7px 0}
@@ -276,6 +277,23 @@ button,select,input{font:inherit;color:inherit}
 .report-task-editor input,.report-task-editor select{width:100%;min-width:0;font:inherit}
 .worker-summary th[scope="row"] small{display:block;font-weight:400}
 .worker-summary{min-width:580px}
+#pReport.report-paper{width:calc(403mm / var(--report-print-scale,1));margin:0 auto;display:flow-root!important;color:#181818;background:#fff;
+ zoom:var(--report-print-scale,1);break-inside:avoid}
+#pReport.report-paper .scrollplan{max-width:none;overflow:visible}
+#pReport.report-paper .timeline{width:100%;font-size:8px;border-collapse:collapse}
+#pReport.report-paper .timeline th,#pReport.report-paper .timeline td{border-width:1px;padding:1px;overflow-wrap:anywhere}
+#pReport.report-paper .calendar .task-col{width:16%}
+#pReport.report-paper .calendar .pay-col{width:5%}
+#pReport.report-paper .calendar .qty-col{width:4%}
+#pReport.report-paper .calendar .count-col,#pReport.report-paper .calendar .pct-col{width:2.8%}
+#pReport.report-paper .calendar .date-col{width:auto}
+#pReport.report-paper .calendar .report-frozen{position:static;box-shadow:none}
+#pReport.report-paper .calendar tr[data-job],#pReport.report-paper .calendar thead .day{height:auto}
+#pReport.report-paper .calendar thead .day{font-size:7px}
+#pReport.report-paper .timeline td.day{min-width:0}
+#pReport.report-paper .calendar [data-d]{padding:0}
+#pReport.report-paper .day i{height:2px;margin:1px 0}
+#pReport.report-paper .wage-mark,#pReport.report-paper .daily-pay td{font-size:min(var(--pay-font),8px)}
 .calendar .claim-day{box-shadow:inset 2px 0 #8165ac;background:#eee6fb;font-weight:700}
 .calendar .claim-day small{display:block;font-size:8px}
 .calendar .report-claim-row>td{height:64px;border-color:transparent;padding:0}
@@ -284,10 +302,8 @@ button,select,input{font:inherit;color:inherit}
  border:1px solid #a296bc;border-radius:5px;background:#f7f3fc;color:#483460;text-align:left;font-size:11px;line-height:1.35}
 .report-claim-before .report-claim-callout{left:auto;right:calc(100% + 6px)}
 .report-claim-callout strong{display:block;color:#593080}
-@media print{
- #pReport .report-claim-row>td{height:15mm}
- #pReport .report-claim-callout{top:1.2mm;width:45mm;padding:1mm 1.5mm;font-size:7.5pt}
-}
+#pReport.report-paper .report-claim-row>td{height:15mm}
+#pReport.report-paper .report-claim-callout{top:1.2mm;width:45mm;padding:1mm 1.5mm;font-size:7.5pt}
 #planner .budget-link{padding:0 2px;border:0;border-radius:2px;color:#165943;background:transparent;font:inherit;text-decoration:underline dotted;max-width:100%;overflow-wrap:anywhere}
 .calendar .wage-mark{font-size:var(--pay-font);display:block;width:100%;height:1.3em;margin:auto;fill:#9b2927}
 .calendar .daily-pay td{writing-mode:vertical-rl;white-space:nowrap;font-size:var(--pay-font);line-height:1.2;padding:4px 0;text-align:center}
@@ -298,23 +314,21 @@ button,select,input{font:inherit;color:inherit}
 .wage-dialog label{display:grid;grid-template-columns:1fr 110px;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--ln)}
 .wage-dialog input{width:100%;font:inherit;padding:4px}.wage-dialog button:disabled{opacity:.45}
 @media print{#planner .budget-link{text-decoration:none;color:inherit}.calendar .wage-mark,.calendar .daily-pay td{font-size:min(var(--pay-font),8px)}}
-@media print{
- #planner #pReport>h2{margin:0 0 1mm;text-align:center;font-size:13pt;line-height:1.2}
- #pReport>p{margin:0 0 1mm;font-size:8pt;line-height:1.25}
- #pReport .calendar{font-size:8pt;line-height:1.18}
- #pReport .calendar tr{break-inside:avoid}
- #pReport .calendar tr[data-job]>td:first-child{padding:1mm}
- #pReport .calendar tr[data-job]>td:nth-child(n+2):nth-child(-n+5){text-align:center}
- #pReport .calendar tr:not([data-job])>th[colspan]:only-child{text-align:left;background:#f0f3f1;font-size:8pt;padding:.55mm 1mm}
- #pReport .report-foot{display:grid;grid-template-columns:26% minmax(0,26%) minmax(0,1fr);gap:3mm;align-items:start;margin-top:1mm;font-size:6.5pt;line-height:1.2}
- #pReport .cost-summary{width:100%;margin:0;font-size:6pt;line-height:1.15}
- #pReport .cost-summary th,#pReport .cost-summary td{padding:.28mm .8mm}
- #pReport .report-forecast{grid-column:3;grid-row:1}
- #pReport .report-forecast p,#pReport .report-explanation h3{margin:0 0 .7mm;font-size:inherit}
- #pReport .report-explanation{grid-column:2;grid-row:1;overflow-wrap:anywhere}
- #pReport .report-explanation .timeline{font-size:6pt}
- #pReport .empty-note{display:none}
-}
+#planner #pReport.report-paper>h2{margin:0 0 1mm;text-align:center;font-size:13pt;line-height:1.2}
+#pReport.report-paper>p{margin:0 0 1mm;font-size:8pt;line-height:1.25}
+#pReport.report-paper .calendar{font-size:8pt;line-height:1.18}
+#pReport.report-paper .calendar tr{break-inside:avoid}
+#pReport.report-paper .calendar tr[data-job]>td:first-child{padding:1mm}
+#pReport.report-paper .calendar tr[data-job]>td:nth-child(n+2):nth-child(-n+5){text-align:center}
+#pReport.report-paper .calendar tr:not([data-job])>th[colspan]:only-child{text-align:left;background:#f0f3f1;font-size:8pt;padding:.55mm 1mm}
+#pReport.report-paper .report-foot{display:grid;grid-template-columns:26% minmax(0,26%) minmax(0,1fr);gap:3mm;align-items:start;margin-top:1mm;font-size:6.5pt;line-height:1.2}
+#pReport.report-paper .cost-summary{width:100%;margin:0;font-size:6pt;line-height:1.15}
+#pReport.report-paper .cost-summary th,#pReport.report-paper .cost-summary td{padding:.28mm .8mm}
+#pReport.report-paper .report-forecast{grid-column:3;grid-row:1}
+#pReport.report-paper .report-forecast p,#pReport.report-paper .report-explanation h3{margin:0 0 .7mm;font-size:inherit}
+#pReport.report-paper .report-explanation{grid-column:2;grid-row:1;overflow-wrap:anywhere}
+#pReport.report-paper .report-explanation .timeline{font-size:6pt}
+#pReport.report-paper .empty-note{display:none}
 
 .wage-status{
  width:min(100%,600px);table-layout:fixed;border-collapse:collapse;
@@ -346,11 +360,9 @@ button,select,input{font:inherit;color:inherit}
  .wage-status th,.wage-status td{padding:2px 3px}
  #planner .wage-status .status-cell{min-height:36px}
 }
-@media print{
- #pReport .wage-status{width:100%;font-size:6pt;line-height:1.15}
- #pReport .wage-status th,#pReport .wage-status td{padding:.35mm .6mm;border-width:.18mm}
- #planner .wage-status .status-cell{padding:0;text-decoration:none}
-}
+#pReport.report-paper .wage-status{width:100%;font-size:6pt;line-height:1.15}
+#pReport.report-paper .wage-status th,#pReport.report-paper .wage-status td{padding:.35mm .6mm;border-width:.18mm}
+#planner .wage-status .status-cell{padding:0;text-decoration:none}
 .status-editor{width:min(670px,96vw);margin:auto}
 .status-editor .wage-status{width:100%}
 .status-editor input{width:100%;min-width:0;box-sizing:border-box;padding:4px 2px;font:inherit;border:1px solid #87978f;border-radius:3px;background:white;color:#19251f;text-align:center}
@@ -362,11 +374,9 @@ button,select,input{font:inherit;color:inherit}
 .installment-details dl>div{display:grid;grid-template-columns:minmax(64px,12%) minmax(0,1fr);gap:8px;padding:3px 0;line-height:1.45;overflow-wrap:anywhere}
 .installment-details dt{font-weight:700}
 .installment-details dd{margin:0}
-@media print{
- #pReport .installment-details{margin:0;padding:.75mm 1mm;border:1px solid #747a77;border-bottom:0;border-radius:0;break-inside:avoid-page}
- #pReport .installment-details h3{margin:0 0 .4mm;font-size:8pt}
- #pReport .installment-details dl>div{grid-template-columns:23mm minmax(0,1fr);gap:1mm;padding:.25mm 0;font-size:7pt;line-height:1.2}
-}
+#pReport.report-paper .installment-details{margin:0;padding:.75mm 1mm;border:1px solid #747a77;border-bottom:0;border-radius:0;break-inside:avoid-page}
+#pReport.report-paper .installment-details h3{margin:0 0 .4mm;font-size:8pt}
+#pReport.report-paper .installment-details dl>div{grid-template-columns:23mm minmax(0,1fr);gap:1mm;padding:.25mm 0;font-size:7pt;line-height:1.2}
 .wage-job{border-bottom:1px solid var(--ln);padding-bottom:6px}
 .wage-dialog .wage-job label{border-bottom:0}
 .wage-dialog .wage-job .wage-exclude{display:flex;align-items:center;gap:6px;width:fit-content;padding:0 0 4px}
@@ -3867,16 +3877,34 @@ let reportWidth=window.innerWidth,reportBeforePrintLeft=0;
 window.addEventListener('resize',()=>{
  if(window.innerWidth===reportWidth)return;
  reportWidth=window.innerWidth;
- if($('pReport')&&!$('planner').hidden&&!window.matchMedia('print').matches)draw();
+ const report=$('pReport');
+ if(report&&!report.classList.contains('report-paper')&&!$('planner').hidden&&!window.matchMedia('print').matches)draw();
 });
 window.addEventListener('beforeprint',()=>{
- if(!$('pReport')||$('planner').hidden)return;
- reportBeforePrintLeft=$('pReport').querySelector('.scrollplan').scrollLeft;
- $('pReport').outerHTML=timeline(true);
+ const screenReport=$('pReport');
+ if(!screenReport||$('planner').hidden||screenReport.classList.contains('report-paper'))return;
+ reportBeforePrintLeft=screenReport.querySelector('.scrollplan').scrollLeft;
+ screenReport.outerHTML=timeline(true);
+ const report=$('pReport');
+ report.classList.add('report-paper');
+ // A3 landscape leaves 281 mm between the two 8 mm margins. Reserve room for print rounding.
+ const printableHeight=273*96/25.4;
+ const initialHeight=report.getBoundingClientRect().height;
+ if(initialHeight<=printableHeight)return;
+ let fits=0,tooTall=1,scale=printableHeight/initialHeight;
+ // A wider layout at smaller scales also reduces line breaks in the job names.
+ for(let pass=0;pass<7;pass++){
+  report.style.setProperty('--report-print-scale',String(scale));
+  if(report.getBoundingClientRect().height<=printableHeight)fits=scale;
+  else tooTall=scale;
+  scale=(fits+tooTall)/2;
+ }
+ report.style.setProperty('--report-print-scale',String(fits||scale));
 });
 window.addEventListener('afterprint',()=>requestAnimationFrame(()=>{
- if(!$('pReport')||$('planner').hidden)return;
- $('pReport').outerHTML=timeline();
+ const report=$('pReport');
+ if(!report?.classList.contains('report-paper'))return;
+ report.outerHTML=timeline();
  $('pReport').querySelector('.scrollplan').scrollLeft=reportBeforePrintLeft;
 }));
 
