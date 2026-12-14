@@ -1093,7 +1093,7 @@ async function exportPdf(){
  try{
   const chunks=[];let i=0;
   while(i<rows.length){const n=chunks.length?17:12;chunks.push([i,rows.slice(i,i+n)]);i+=n}
-  const root=$('pdfroot'),ab=absList(),abp=[];for(let j=0;j<ab.length;j+=24)abp.push(ab.slice(j,j+24));const TP=chunks.length+abp.length;
+  const root=$('pdfroot'),TP=chunks.length;
   const {jsPDF}=window.jspdf,doc=new jsPDF({unit:'mm',format:'a4'});
   await document.fonts.ready;
   for(let k=0;k<chunks.length;k++){
@@ -1102,11 +1102,6 @@ async function exportPdf(){
    if(k)doc.addPage();
    doc.addImage(cv.toDataURL('image/jpeg',.92),'JPEG',0,0,210,297);
   }
-  for(let a=0;a<abp.length;a++){
-    root.innerHTML=absPage(abp[a],a*24,[chunks.length+a+1,TP]);
-    const cv2=await html2canvas(root.firstElementChild,{scale:2,backgroundColor:'#ffffff'});
-    doc.addPage();doc.addImage(cv2.toDataURL('image/jpeg',.92),'JPEG',0,0,210,297);
-   }
    root.innerHTML='';
   const blob=doc.output('blob'),name='attendance-'+D.date+(gfilt!=='all'?'-'+gfilt:'')+'.pdf';
   const dl=window.claude&&claude.use?await claude.use('downloads'):null;
